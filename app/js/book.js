@@ -1,0 +1,124 @@
+// Which page everything lands on. Code fixes the order, so page numbers are known without printing twice.
+// Page 1 is a right-hand page. Every recipe starts on a left page so its two pages face each other.
+import { CATEGORIES } from './categories.js';
+import { chapterOf, creditName } from './recipe.js';
+
+export const MIN_PAGES = 24;
+export const CONTENTS_ROWS = 34;
+export const INDEX_ROWS = 34;
+export const NUMBERS_PER_ROW = 5;
+export const CHAPTER_ROWS = 32;
+export const MAX_PAGES_FOR_GUTTER = 700;
+
+const byText = (a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' });
+const chunk = (list, size) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
+
+/** "Raton, Colfax, New Mexico, United States" -> "United States, New Mexico". */
+export function placeKey(place) {
+  const parts = String(place ?? '').split(',').map((p) => p.trim()).filter(Boolean);
+  return parts.reverse().slice(0, 2).join(', ');
+}
+
+/** "Ihda, Krishanna Dora (Jones)": filed under the surname at birth, with a later surname in brackets. */
+export function ancestorKey(a) {
+  if (!a.name) return '';
+  if (!a.surname) return a.name;
+  const marker = `(${a.surname})`;
+  const at = a.name.indexOf(marker);
+  if (at >= 0) {
+    const given = a.name.slice(0, at).trim();
+    const later = a.name.slice(at + marker.length).trim();
+    return `${a.surname}${given ? `, ${given}` : ''}${later ? ` (${later})` : ''}`;
+  }
+  const rest = a.name.replace(`(${a.surname})`, '').replace(a.surname, '').replace(/\s+/g, ' ').trim();
+  return rest ? `${a.surname}, ${rest}` : a.surname;
+}
+
+export const INDEXES = [
+  // `tag` is shown in brackets after the name and is never cut short. Only a printable ID is ever there.
+  { id: 'ancestors', title: 'Ancestors and Relatives', key: (sub) => ancestorKey(sub.ancestor), tag: (sub) => sub.ancestor.wtId },
+  { id: 'contributors', title: 'Contributors', key: (sub) => creditName(sub.contributor) },
+  { id: 'places', title: 'Birthplaces', key: (sub) => placeKey(sub.ancestor.birthPlace) },
+  { id: 'recipes', title: 'Recipes A to Z', key: (sub) => sub.recipe.title },
+];
+
+export function groupChapters(subs) {
+  return CATEGORIES
+    .map((name) => ({ name, entries: subs.filter((s) => chapterOf(s) === name).sort((a, b) => byText(a.recipe.title, b.recipe.title)) }))
+    .filter((c) => c.entries.length);
+}
+
+/** { pages: [{ type, number, side, ... }], chapters, total } */
+export function planBook(subs) {
+  const pages = [];
+  const add = (type, data = {}) => {
+    const number = pages.length + 1;
+    const p = { type, number, side: number % 2 ? 'right' : 'left', ...data };
+    pages.push(p);
+    return p;
+  };
+  const startOnLeft = () => { if ((pages.length + 1) % 2) add('notes'); };
+
+  const chapters = groupChapters(subs);
+  const used = INDEXES.filter((ix) => subs.some((s) => ix.key(s)));
+
+  add('title');
+  add('rights');
+  add('welcome');
+  add('howto');
+  const contentsRows = chapters.reduce((n, c) => n + 1 + c.entries.length, 0) + (used.length ? used.length + 1 : 0);
+  const contents = Array.from({ length: Math.max(1, Math.ceil(contentsRows / CONTENTS_ROWS)) }, () => add('contents'));
+
+  const rows = [];
+  for (const chapter of chapters) {
+    startOnLeft();
+    const opener = add('chapter-title', { chapter: chapter.name, count: chapter.entries.length });
+    const list = add('chapter-list', { chapter: chapter.name, rows: [] });
+    rows.push({ group: true, label: chapter.name, numbers: String(opener.number) });
+    for (const sub of chapter.entries) {
+      const story = add('story', { sub });
+      add('recipe', { sub });
+      sub.__page = story.number;
+      rows.push({ label: sub.recipe.title, numbers: String(story.number) });
+      list.rows.push({ label: sub.recipe.title, numbers: String(story.number) });
+    }
+    if (list.rows.length > CHAPTER_ROWS) {
+      const left = list.rows.length - (CHAPTER_ROWS - 1);
+      list.rows = [...list.rows.slice(0, CHAPTER_ROWS - 1), { label: `and ${left} more in the pages that follow`, numbers: '' }];
+    }
+  }
+
+  const indexRows = [];
+  for (const index of used) {
+    const groups = new Map();
+    for (const sub of subs) {
+      const key = index.key(sub);
+      if (!key) continue;
+      const tag = index.tag?.(sub) ?? '';
+      // Two people who share a name stay apart when their IDs differ.
+      const group = `${key}\n${tag}`;
+      if (!groups.has(group)) groups.set(group, { label: key, tag, numbers: [] });
+      groups.get(group).numbers.push(sub.__page);
+    }
+    // A long list of page numbers carries on to further rows, so none is cut off in print.
+    const sorted = [...groups.values()].sort((a, b) => byText(a.label, b.label) || byText(a.tag, b.tag))
+      .flatMap(({ label, tag, numbers }) => chunk(numbers.sort((a, b) => a - b), NUMBERS_PER_ROW)
+        .map((some, i) => ({ label: i ? '' : label, tag: i ? '' : tag, numbers: some.join(', ') })));
+    let first = null;
+    for (const part of chunk(sorted, INDEX_ROWS)) {
+      const p = add('index', { title: index.title, rows: part, continued: Boolean(first) });
+      first ??= p;
+    }
+    indexRows.push({ label: index.title, numbers: String(first.number) });
+  }
+  if (indexRows.length) rows.push({ group: true, label: 'Indexes', numbers: '' }, ...indexRows);
+  for (const sub of subs) delete sub.__page;
+
+  add('join');
+  while (pages.length < MIN_PAGES || pages.length % 2) add('notes');
+
+  chunk(rows, CONTENTS_ROWS).forEach((part, i) => { if (contents[i]) contents[i].rows = part; });
+  for (const p of contents) p.rows ??= [];
+
+  return { pages, chapters: chapters.map((c) => ({ name: c.name, count: c.entries.length })), total: pages.length };
+}

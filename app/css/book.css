@@ -1,0 +1,117 @@
+/* The printed page: KDP 6 x 9 in with bleed (6.125 x 9.25 in). Left pages bleed on the left, right pages on the right.
+   Gutter 0.75 in suits up to 700 pages, so a recipe fits the same way in the preview and in the finished book. */
+.page {
+  --body-size: 10.5pt;
+  --bleed: 0.125in;
+  --outside: 0.5in;
+  --gutter: 0.75in;
+  position: relative;
+  box-sizing: border-box;
+  width: 6.125in;
+  height: 9.25in;
+  padding: calc(var(--bleed) + 0.45in) var(--gutter) calc(var(--bleed) + 0.7in);
+  overflow: hidden;
+  background: #fff;
+  color: #1d1d1d;
+  font-family: Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: var(--body-size);
+  line-height: 1.35;
+  text-align: left;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.page.left { padding-left: calc(var(--bleed) + var(--outside)); padding-right: var(--gutter); }
+.page.right { padding-left: var(--gutter); padding-right: calc(var(--bleed) + var(--outside)); }
+.page * { box-sizing: border-box; }
+.page p, .page h1, .page h2, .page h3, .page h4, .page ul, .page ol, .page figure { margin: 0; padding: 0; }
+.page h1, .page h2, .page h3, .page h4 { font-weight: 700; }
+.page-body { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
+.page-body > * { flex: 0 0 auto; }
+.folio { position: absolute; bottom: calc(var(--bleed) + 0.35in); font-size: 9pt; color: #25422d; }
+.page.left .folio { left: calc(var(--bleed) + var(--outside)); }
+.page.right .folio { right: calc(var(--bleed) + var(--outside)); }
+
+.page .kicker { font-size: 8pt; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #4f8a3c; }
+.page .title { margin: 0.02in 0 0.04in; font-size: 19pt; font-weight: 700; line-height: 1.15; color: #25422d; overflow-wrap: anywhere; }
+.page .by { font-size: 9pt; font-style: italic; color: #555; }
+.page .who { display: flex; gap: 0.15in; align-items: center; margin: 0.1in 0; padding: 0.08in 0; border-top: 2pt solid #8fc641; border-bottom: 0.75pt solid #8fc641; }
+.page .who-text { flex: 1 1 auto; min-width: 0; }
+.page .who-name { font-size: 12pt; font-weight: 700; color: #25422d; }
+.page .who-relation { font-style: italic; }
+.page .who-fact { font-size: 9pt; }
+.page .qr { flex: 0 0 0.85in; text-align: center; }
+.page .qr svg { display: block; width: 0.75in; height: 0.75in; margin: 0 auto; }
+.page .qr figcaption { font-size: 6.5pt; overflow-wrap: anywhere; }
+
+/* The words and photo share whatever room is left under the headings, and the words wrap around the photo.
+   layout.js sets the photo's width, and the spacer that holds a "bottom" photo down. */
+.page .flow { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; }
+.page .flow > .end { clear: both; height: 0; }
+.page .flow > .spacer { width: 0; height: 0; }
+.page .flow > .spacer.left { float: left; }
+.page .flow > .spacer.right { float: right; }
+.page .photo { width: 50%; }
+.page .photo img { display: block; width: 100%; height: auto; }
+.page .photo figcaption { margin-top: 0.03in; font-size: 7.5pt; line-height: 1.25; text-align: center; color: #555; overflow-wrap: anywhere; }
+.page figure.place-top-left { float: left; margin: 0.04in 0.24in 0.08in 0; }
+.page figure.place-top-right { float: right; margin: 0.04in 0 0.08in 0.18in; }
+.page figure.place-top { margin: 0.04in auto 0.12in; }
+.page figure.place-bottom-left { float: left; clear: left; margin: 0.08in 0.24in 0 0; }
+.page figure.place-bottom-right { float: right; clear: right; margin: 0.08in 0 0 0.18in; }
+.page figure.place-bottom { margin: 0.1in auto 0; }
+.page .story-text p + p { margin-top: 0.07in; }
+
+.page .recipe-title { margin-bottom: 0.04in; padding-bottom: 0.05in; border-bottom: 2pt solid #fcb815; font-size: 15pt; line-height: 1.2; color: #25422d; overflow-wrap: anywhere; }
+.page .yield { font-size: 9pt; font-style: italic; }
+.page h4 { margin: 0.12in 0 0.05in; font-size: 10pt; letter-spacing: 0.08em; text-transform: uppercase; color: #25422d; }
+.page .ingredients { list-style: none; }
+.page .ingredients.columns { column-count: 2; column-gap: 0.2in; }
+.page .ingredients li { break-inside: avoid; padding-left: 0.12in; text-indent: -0.12in; overflow-wrap: anywhere; }
+/* Step numbers are drawn in the line itself, so they never land on a photo the words wrap around. */
+.page .directions { list-style: none; counter-reset: step; }
+.page .directions li { margin-bottom: 0.04in; padding-left: 0.22in; text-indent: -0.22in; overflow-wrap: anywhere; counter-increment: step; }
+.page .directions li::before { content: counter(step) "."; display: inline-block; width: 0.22in; text-indent: 0; }
+.page li.subhead { margin-top: 0.03in; font-weight: 700; }
+/* Each list line sits wholly beside a photo or below it, so numbers and hanging indents never touch the picture. */
+.page .flow li { display: flow-root; }
+.page .directions li.subhead { counter-increment: none; padding-left: 0; text-indent: 0; }
+.page .directions li.subhead::before { content: none; }
+.page .source { margin-top: 0.06in; font-size: 8pt; font-style: italic; color: #555; overflow-wrap: anywhere; }
+
+/* Front matter, chapter openers, contents, and indexes */
+.page.title-page .page-body, .page.chapter-title .page-body { align-items: center; justify-content: center; text-align: center; }
+.page.title-page img { width: 2.4in; height: 2.4in; margin-bottom: 0.3in; }
+.page.title-page h1 { font-size: 30pt; line-height: 1.15; color: #25422d; }
+.page.title-page .subtitle { margin-top: 0.15in; font-size: 13pt; }
+.page.chapter-title h1 { padding: 0.25in 0; border-top: 3pt solid #8fc641; border-bottom: 3pt solid #fcb815; font-size: 26pt; line-height: 1.2; color: #25422d; align-self: stretch; }
+.page.chapter-title p { margin-top: 0.15in; }
+.page h2.heading { margin-bottom: 0.15in; padding-bottom: 0.05in; border-bottom: 2pt solid #8fc641; font-size: 16pt; color: #25422d; }
+.page.rights .page-body { justify-content: flex-end; font-size: 8.5pt; }
+.page.text p { margin-bottom: 0.1in; }
+.page .rows { list-style: none; }
+.page .rows li { display: flex; align-items: baseline; gap: 0.08in; height: 0.205in; font-size: 9.5pt; white-space: nowrap; }
+.page .rows li.group { font-weight: 700; color: #25422d; }
+.page .rows .label { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.page .rows .tag { flex: 0 0 auto; margin-left: -0.04in; }
+.page .rows .dots { flex: 1 1 0.1in; border-bottom: 0.75pt dotted #999; }
+.page .rows .numbers { flex: 0 0 auto; max-width: 1.6in; overflow: hidden; text-overflow: ellipsis; }
+.page.notes h2 { font-size: 13pt; color: #25422d; }
+.page .ruled > div { height: 0.32in; border-bottom: 0.75pt solid #cfd8c8; }
+
+/* The paperback cover: one sheet with back, spine, and front. Sizes are set from the page count. */
+.cover { position: relative; overflow: hidden; background: #25422d; color: #fff; font-family: Roboto, "Helvetica Neue", Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.cover * { box-sizing: border-box; margin: 0; }
+.cover h1, .cover .front p, .page.title-page h1, .page.title-page .subtitle { text-wrap: balance; }
+.cover .front, .cover .back, .cover .spine { position: absolute; top: 0; bottom: 0; }
+.cover .front { right: 0; width: 6.125in; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0.6in 0.65in 0.6in 0.5in; text-align: center; }
+.cover .front img.logo { width: 2.3in; height: 2.3in; }
+.cover .front img.art { width: 100%; max-height: 3.4in; object-fit: cover; border: 3pt solid #fcb815; }
+.cover .front h1 { margin-top: 0.35in; font-size: 36pt; line-height: 1.1; color: #fcb815; }
+.cover .front p { margin-top: 0.15in; font-size: 15pt; }
+.cover .back { left: 0; width: 6.125in; padding: 0.75in 0.6in 2in 0.75in; font-size: 12pt; line-height: 1.5; white-space: pre-line; }
+.cover .spine { display: flex; align-items: center; justify-content: center; }
+.cover .spine span { transform: rotate(90deg); white-space: nowrap; font-weight: 700; color: #fcb815; }
+
+@media print {
+  .page { break-after: page; break-inside: avoid; }
+}

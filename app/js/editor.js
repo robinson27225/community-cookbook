@@ -1,0 +1,417 @@
+// The editors' page: review recipes, then build the book.
+import { VERSION } from './config.js';
+import { Backend } from './api.js';
+import { flags, chapterOf, creditName, photosToSend, pastCap, RECIPE_CAP } from './recipe.js';
+import { PRINTABLE_TYPES } from './privacy.js';
+import { recipeFields, makePreview, debounce } from './recipeform.js';
+import { el, storyPage, recipePage, fitPage, imagesReady, fontsReady, profileUrl } from './layout.js';
+import { planBook, MAX_PAGES_FOR_GUTTER } from './book.js';
+import { renderBook, setPrintSize, DEFAULT_SETTINGS } from './bookview.js';
+import { coverSize, renderCover } from './cover.js';
+import { FORMATS, printCost, minimumPrice, royalty } from './cost.js';
+import { permissionsCsv } from './report.js';
+import { preparePhoto } from './photos.js';
+import { exactPageSize } from './pdfsize.js';
+import { WikiTree } from './wikitree.js';
+
+const $ = (id) => document.getElementById(id);
+const STATUSES = ['new', 'needs changes', 'approved', 'excluded'];
+const backend = new Backend();
+const wt = new WikiTree();
+const photoCache = new Map();
+
+let code = '';
+let rows = [];
+let open = null; // the row being edited: { id, version, status, notes, sub }
+let built = null; // { plan, rows }
+let coverArt = '';
+let unsaved = false;
+
+const preview = makePreview($('Edit-preview'), $('Edit-fit'));
+const redraw = debounce(() => open && preview(open.sub), 250);
+const changed = () => { unsaved = true; redraw(); };
+
+function say(text, tone = 'gold') {
+  $('Message').hidden = !text;
+  $('Message').className = `banner ${tone}`;
+  $('Message').textContent = text;
+}
+
+const call = (action, payload = {}) => backend.call(action, { ...payload, code });
+
+async function photoData(fileId) {
+  if (!photoCache.has(fileId)) photoCache.set(fileId, (await call('photo', { fileId })).data);
+  return photoCache.get(fileId);
+}
+
+async function withPhotos(submission) {
+  const sub = structuredClone(submission);
+  for (const p of sub.photos) p.data = await photoData(p.fileId);
+  return sub;
+}
+
+const editFields = () => recipeFields($('Edit-recipe'), open.sub, changed, 'e', {
+  listPhotos: async () => {
+    const id = open.sub.ancestor.wtId;
+    if (!id) throw new Error('This recipe has no relative’s ID to look for photos on.');
+    return wt.getPhotos(id, false);
+  },
+});
+
+// ---- the queue ----
+
+function ancestorCounts() {
+  const counts = new Map();
+  for (const r of rows) {
+    const id = r.submission.ancestor.wtId;
+    if (id && r.status !== 'excluded') counts.set(id, (counts.get(id) || 0) + 1);
+  }
+  return counts;
+}
+
+function drawQueue() {
+  const counts = ancestorCounts();
+  const late = pastCap(rows);
+  const want = $('Filter').value;
+  $('Queue').textContent = '';
+  for (const row of rows.filter((r) => !want || r.status === want)) {
+    const s = row.submission;
+    const line = el('tr');
+    const title = el('button', 'btn btn-link p-0 text-start', s.recipe.title);
+    title.type = 'button';
+    const first = el('td');
+    first.append(title);
+    const checks = el('td');
+    for (const f of flags(s, { ancestorCounts: counts, overCap: late.has(row.id) })) checks.append(el('span', 'flag', f));
+    line.append(first, el('td', '', creditName(s.contributor)), el('td', '', s.ancestor.name || s.ancestor.relationship), el('td', '', chapterOf(s)), el('td', '', row.status), checks);
+    line.addEventListener('click', () => openRow(row));
+    $('Queue').append(line);
+  }
+  if (!$('Queue').children.length) {
+    const cell = el('td', '', rows.length ? 'No recipes with that status.' : 'No recipes yet.');
+    cell.colSpan = 6;
+    const line = el('tr');
+    line.append(cell);
+    $('Queue').append(line);
+  }
+  const received = rows.filter((r) => r.status !== 'excluded').length;
+  $('Counts').textContent = [`${received} of ${RECIPE_CAP} recipes`, ...STATUSES.map((s) => `${s}: ${rows.filter((r) => r.status === s).length}`)].join(' · ');
+}
+
+async function loadList() {
+  const answer = await call('list');
+  rows = answer.rows.sort((a, b) => a.created.localeCompare(b.created));
+  drawQueue();
+}
+
+function personFields(sub) {
+  $('Person').textContent = '';
+  const add = (target, key, label, width = 6) => {
+    const box = el('div', `col-sm-${width}`);
+    const title = el('label', 'form-label', label);
+    title.htmlFor = `p-${key}`;
+    const input = el('input', 'form-control form-control-sm');
+    input.id = `p-${key}`;
+    input.value = target[key];
+    input.addEventListener('input', () => { target[key] = input.value; changed(); });
+    box.append(title, input);
+    $('Person').append(box);
+  };
+  add(sub.contributor, 'name', 'Contributor name');
+  add(sub.ancestor, 'relationship', 'Relationship');
+  add(sub.ancestor, 'name', 'Relative’s printed name');
+  add(sub.ancestor, 'wtId', 'Relative’s printed ID');
+  add(sub.ancestor, 'born', 'Born');
+  add(sub.ancestor, 'birthPlace', 'Birthplace');
+  add(sub.ancestor, 'died', 'Died');
+  add(sub.ancestor, 'deathPlace', 'Death place');
+  const note = el('div', 'col-12 form-text', `Profile type: ${sub.ancestor.profileType || 'unknown'}. Extra permission ticked: ${sub.ancestor.permission ? 'yes' : 'no'}. Terms agreed: ${sub.termsVersion ? `version ${sub.termsVersion}${sub.agreedAt ? `, on ${sub.agreedAt.slice(0, 10)}` : ''}` : 'not recorded'}.`);
+  $('Person').append(note);
+}
+
+async function openRow(row) {
+  if (unsaved && !confirm('Leave this recipe without saving your changes?')) return;
+  say('Opening…');
+  try {
+    const sub = await withPhotos(row.submission);
+    open = { id: row.id, version: row.version, sub };
+    unsaved = false;
+    $('Detail').hidden = false;
+    $('Edit-title').textContent = sub.recipe.title;
+    $('Status-pick').value = row.status;
+    $('Notes').value = row.notes;
+    $('Draft-box').hidden = true;
+    $('Save-result').textContent = '';
+    personFields(sub);
+    editFields();
+    say('');
+    await preview(sub);
+    $('Detail').scrollIntoView({ behavior: 'smooth' });
+  } catch (error) {
+    say(error.message, 'red');
+  }
+}
+
+function closeRow() {
+  open = null;
+  unsaved = false;
+  $('Detail').hidden = true;
+}
+
+async function save(event) {
+  event.preventDefault();
+  const result = $('Save-result');
+  result.textContent = 'Saving…';
+  try {
+    const content = unsaved ? { ...open.sub, photos: photosToSend(open.sub.photos) } : undefined;
+    const answer = await call('save', { id: open.id, version: open.version, status: $('Status-pick').value, notes: $('Notes').value, submission: content });
+    const row = rows.find((r) => r.id === open.id);
+    Object.assign(row, { status: $('Status-pick').value, notes: $('Notes').value, version: answer.version, submission: answer.submission });
+    open.version = answer.version;
+    open.sub = await withPhotos(answer.submission);
+    unsaved = false;
+    personFields(open.sub);
+    editFields();
+    drawQueue();
+    result.textContent = 'Saved.';
+  } catch (error) {
+    result.textContent = error.message;
+  }
+}
+
+async function printProof() {
+  const root = $('proof-root');
+  root.textContent = '';
+  const pages = [storyPage(open.sub, { side: 'left' }), recipePage(open.sub, { side: 'right' })];
+  root.append(...pages);
+  root.style.cssText = 'display:block;position:absolute;left:-9999px';
+  await fontsReady(root);
+  await imagesReady(root);
+  pages.forEach(fitPage);
+  root.style.cssText = '';
+  printAs('printing-proof', 6.125, 9.25);
+}
+
+function draftMessage() {
+  const c = open.sub.contributor;
+  $('Draft-box').hidden = false;
+  $('Draft-text').value = `Hi ${c.name.split(/\s+/)[0] || c.wtId},\n\nThank you for sharing “${open.sub.recipe.title}” with the WikiTree Community Cookbook. Before it goes into the book, could you help with this?\n\n[What needs checking]\n\nThanks so much,\n[Your name]\nWikiTree Community Cookbook team`;
+  $('Profile-link').href = profileUrl(c.wtId);
+}
+
+// ---- the book ----
+
+function readSettings() {
+  const s = {};
+  for (const key of ['title', 'subtitle', 'publisher', 'welcome', 'back']) s[key] = $(`s-${key}`).value;
+  s.format = $('Format').value;
+  s.price = Number($('Price').value) || 0;
+  s.art = coverArt;
+  return s;
+}
+
+function fillSettings(settings) {
+  const s = { ...DEFAULT_SETTINGS, format: 'paperback-premium', price: 0, ...settings };
+  if (s.title === 'The WikiTree Cookbook') s.title = DEFAULT_SETTINGS.title; // the book's earlier name
+  for (const key of ['title', 'subtitle', 'publisher', 'welcome', 'back']) $(`s-${key}`).value = s[key];
+  $('Format').value = FORMATS[s.format] ? s.format : 'paperback-premium';
+  $('Price').value = s.price || '';
+}
+
+const money = (n) => (n == null ? 'not allowed' : `${n < 0 ? '−' : ''}$${Math.abs(n).toFixed(2)}`);
+
+function showCosts() {
+  if (!built) return;
+  const pages = built.plan.total;
+  const price = Number($('Price').value) || 0;
+  const table = el('table', 'table table-sm cost-table');
+  const head = el('tr');
+  for (const text of [`${pages} pages`, 'Print cost', 'At-cost price', price ? 'Royalty at your price' : 'Royalty at cost']) head.append(el('th', '', text));
+  table.append(head);
+  for (const [key, f] of Object.entries(FORMATS)) {
+    const cost = printCost(key, pages);
+    const line = el('tr', key === $('Format').value ? 'table-warning' : '');
+    const atCost = minimumPrice(cost);
+    const each = royalty(key, pages, price || atCost);
+    line.append(el('td', '', f.label), el('td', '', money(cost)), el('td', '', money(atCost)), el('td', '', cost == null ? '' : each < 0 ? 'price too low' : money(each)));
+    table.append(line);
+  }
+  $('Costs').textContent = '';
+  $('Costs').append(table, el('p', 'small', 'To sell at cost, use the at-cost price as the list price. It is the lowest KDP allows and covers printing and Amazon’s share. Amazon.com figures read 27 November 2026. Confirm in KDP before pricing.'));
+}
+
+async function build() {
+  const result = $('Build-result');
+  const include = $('Include-new').checked ? ['approved', 'new', 'needs changes'] : ['approved'];
+  $('Build').disabled = true;
+  $('Outputs').hidden = true;
+  built = null;
+  try {
+    result.textContent = 'Loading recipes…';
+    await loadList();
+    const wanted = rows.filter((r) => include.includes(r.status));
+    // No living person but the contributor goes in the book, whatever a recipe's status says.
+    const chosen = wanted.filter((r) => PRINTABLE_TYPES.includes(r.submission.ancestor.profileType));
+    const left = wanted.filter((r) => !chosen.includes(r));
+    const leftOut = left.map((r) => `Left out “${r.submission.recipe.title}” (${r.submission.contributor.wtId}): the relative is not shown to have died.`);
+    if (!chosen.length) { result.textContent = ['No recipes to build with yet. Approve some, or tick the draft preview box.', ...leftOut].join(' '); return; }
+    const subs = [];
+    for (const [i, row] of chosen.entries()) {
+      result.textContent = `Loading photos for recipe ${i + 1} of ${chosen.length}…`;
+      subs.push(await withPhotos(row.submission));
+    }
+    result.textContent = 'Laying out pages…';
+    const plan = planBook(subs);
+    document.body.classList.remove('show-book', 'show-cover');
+    const root = $('print-root');
+    root.style.cssText = 'display:block;position:absolute;left:-9999px;top:0';
+    const { tooLong, lowPhotos } = await renderBook(root, plan, readSettings());
+    root.style.cssText = '';
+    document.body.classList.add('show-book');
+    built = { plan, rows: chosen };
+    drawCover();
+    showCosts();
+    result.textContent = '';
+    result.append(el('div', 'fit yes', `${subs.length} ${subs.length === 1 ? 'recipe' : 'recipes'}, ${plan.total} pages.${include.length > 1 ? ' This is a draft preview, not for publishing.' : ''}`));
+    for (const text of leftOut) result.append(el('div', 'fit warn', text));
+    if (subs.length > RECIPE_CAP) result.append(el('div', 'fit warn', `This book has ${subs.length} recipes. The edition is planned for ${RECIPE_CAP}.`));
+    for (const p of tooLong) result.append(el('div', 'fit no', `Page ${p.number}, ${p.title}: about ${p.over} line(s) too long. Shorten it before printing.`));
+    for (const p of lowPhotos) result.append(el('div', 'fit warn', `Page ${p.number}, ${p.title}: a photo prints at ${p.dpi} dots per inch.`));
+    const f = FORMATS[$('Format').value];
+    if (plan.total < f.min || plan.total > f.max) result.append(el('div', 'fit no', `${f.label} needs ${f.min} to ${f.max} pages. Choose another format or split the book.`));
+    if (plan.total > MAX_PAGES_FOR_GUTTER) result.append(el('div', 'fit no', 'Over 700 pages the inside margin is too small for KDP. Split the book into volumes.'));
+    if (!$('s-publisher').value.trim() || !$('s-welcome').value.trim()) result.append(el('div', 'fit warn', 'The publisher or welcome letter is still a placeholder.'));
+    $('Outputs').hidden = false;
+  } catch (error) {
+    result.textContent = error.message;
+  } finally {
+    $('Build').disabled = false;
+  }
+}
+
+function drawCover() {
+  const root = $('cover-root');
+  root.textContent = '';
+  document.body.classList.remove('show-cover');
+  const size = built && coverSize($('Format').value, built.plan.total);
+  $('Print-cover').disabled = !size;
+  $('Print-cover').title = size ? '' : 'For a hardcover, make the cover from KDP’s cover calculator template.';
+  if (!size) return null;
+  root.append(renderCover({ ...readSettings() }, size));
+  document.body.classList.add('show-cover');
+  return size;
+}
+
+function printAs(mode, width, height) {
+  setPrintSize(width, height);
+  document.body.classList.add(mode);
+  window.addEventListener('afterprint', () => document.body.classList.remove(mode), { once: true });
+  window.print();
+}
+
+function download(blob, name) {
+  const link = el('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
+
+// The leading byte-order mark makes spreadsheets read accented names correctly.
+const downloadReport = () => download(new Blob(['﻿', permissionsCsv(built.rows)], { type: 'text/csv' }), 'cookbook-permissions.csv');
+
+async function fixSize(input, width, height) {
+  const file = input.files[0];
+  if (!file) return;
+  const result = $('Fix-result');
+  try {
+    const { bytes, found } = exactPageSize(await file.arrayBuffer(), width, height);
+    download(new Blob([bytes], { type: 'application/pdf' }), file.name.replace(/\.pdf$/i, '') + '-kdp.pdf');
+    result.textContent = `${found} ${found === 1 ? 'page' : 'pages'} set to ${width} × ${height} inches. The new file is in your downloads.`;
+  } catch (error) {
+    result.textContent = error.message;
+  }
+  input.value = '';
+}
+
+// ---- start ----
+
+function showTab(name) {
+  for (const id of ['Recipes', 'Book']) $(id).hidden = id !== name;
+  for (const b of $('Tabs').children) b.classList.toggle('active', b.dataset.tab === name);
+  $('print-root').hidden = $('cover-root').hidden = name !== 'Book';
+}
+
+async function signIn(event) {
+  event?.preventDefault();
+  code = $('Code').value.trim() || code;
+  say('Opening…');
+  try {
+    await loadList();
+    try { sessionStorage.setItem('cookbook-editor', code); } catch { /* ask again next time */ }
+    fillSettings((await call('settings')).settings);
+    say('');
+    $('Sign-in').hidden = true;
+    $('Tabs').hidden = false;
+    showTab('Recipes');
+  } catch (error) {
+    say(error.message, 'red');
+  }
+}
+
+function start() {
+  $('Footer').textContent = `Version ${VERSION} · Created by Robinson-27225`;
+  for (const s of ['', ...STATUSES]) $('Filter').append(new Option(s || 'all', s));
+  for (const s of STATUSES) $('Status-pick').append(new Option(s, s));
+  for (const [key, f] of Object.entries(FORMATS)) $('Format').append(new Option(f.label, key));
+  fillSettings(null);
+
+  $('Sign-in').addEventListener('submit', signIn);
+  $('Tabs').addEventListener('click', (e) => { if (e.target.dataset.tab) showTab(e.target.dataset.tab); });
+  $('Filter').addEventListener('change', drawQueue);
+  $('Reload').addEventListener('click', () => loadList().then(() => say('')).catch((e) => say(e.message, 'red')));
+  $('Edit').addEventListener('submit', save);
+  $('Close').addEventListener('click', () => { if (!unsaved || confirm('Close without saving your changes?')) closeRow(); });
+  $('Proof').addEventListener('click', printProof);
+  $('Draft').addEventListener('click', draftMessage);
+  $('Copy').addEventListener('click', () => navigator.clipboard.writeText($('Draft-text').value).then(() => { $('Copy').textContent = 'Copied'; }));
+  $('Build').addEventListener('click', build);
+  $('Format').addEventListener('change', () => { showCosts(); drawCover(); });
+  $('Price').addEventListener('input', showCosts);
+  $('Settings').addEventListener('input', debounce(drawCover, 300));
+  $('Settings').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('Settings-result').textContent = 'Saving…';
+    try {
+      const { art, ...settings } = readSettings();
+      await call('saveSettings', { settings });
+      $('Settings-result').textContent = 'Saved. Build the book again to see changes inside it.';
+    } catch (error) {
+      $('Settings-result').textContent = error.message;
+    }
+  });
+  $('s-art').addEventListener('change', async () => {
+    const file = $('s-art').files[0];
+    try {
+      coverArt = file ? (await preparePhoto(file)).data : '';
+      drawCover();
+    } catch (error) {
+      $('Settings-result').textContent = error.message;
+    }
+  });
+  $('Print-book').addEventListener('click', () => printAs('printing-book', 6.125, 9.25));
+  $('Print-cover').addEventListener('click', () => { const size = drawCover(); if (size) printAs('printing-cover', size.width, size.height); });
+  $('Report').addEventListener('click', downloadReport);
+  $('Fix-interior').addEventListener('change', () => fixSize($('Fix-interior'), 6.125, 9.25));
+  $('Fix-cover').addEventListener('change', () => {
+    const size = built && coverSize($('Format').value, built.plan.total);
+    if (size) fixSize($('Fix-cover'), size.width, size.height);
+  });
+  window.addEventListener('beforeunload', (e) => { if (unsaved) e.preventDefault(); });
+
+  try { code = sessionStorage.getItem('cookbook-editor') || ''; } catch { code = ''; }
+  if (code) signIn();
+  if (!backend.ready) say('The storage address is not set yet (LIVE_SCRIPT_URL in js/config.js).', 'red');
+}
+
+start();

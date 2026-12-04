@@ -1,0 +1,81 @@
+/* WikiTree style: Bootstrap 5.3, Roboto, and the three main colours. */
+:root { --wt-green: #8fc641; --wt-dark: #25422d; --wt-gold: #fcb815; }
+body { font-family: Roboto, "Helvetica Neue", Arial, sans-serif; background: #f0f0eb; color: #333; }
+a { color: #008000; }
+a:visited { color: #800080; }
+.app-header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; padding: 0.75rem 1rem; background: #fff; border-bottom: 4px solid var(--wt-green); }
+.app-header img { width: 48px; height: 48px; }
+.app-header h1 { margin: 0; font-size: 1.4rem; color: var(--wt-dark); }
+.login-box { display: inline-flex; align-items: center; gap: 0.5rem; margin-left: auto; }
+.login-state { color: #a4501e; font-size: 0.85rem; font-weight: 700; }
+.login-state.is-in { color: var(--wt-dark); }
+.login-button { display: inline-flex; align-items: center; gap: 0.35em; padding: 0.25em 0.9em; border: 1px solid var(--wt-dark); border-radius: 999px; background: var(--wt-dark); color: #fff; }
+.login-button:hover { background: #3a6446; }
+.login-out { color: var(--wt-dark); }
+.panel { margin-bottom: 1rem; padding: 1rem; background: #fff; border: 1px solid #dedecb; border-radius: 8px; }
+.panel h2 { font-size: 1.15rem; color: var(--wt-dark); }
+.btn-primary { --bs-btn-bg: var(--wt-dark); --bs-btn-border-color: var(--wt-dark); --bs-btn-hover-bg: #3a6446; --bs-btn-hover-border-color: #3a6446; --bs-btn-active-bg: #1b3121; --bs-btn-disabled-bg: #6c7a70; --bs-btn-disabled-border-color: #6c7a70; }
+.banner { padding: 0.6rem 0.9rem; margin-bottom: 1rem; border-radius: 8px; border: 1px solid; }
+.banner.green { background: #eeffee; border-color: var(--wt-green); }
+.banner.gold { background: #ffee99; border-color: var(--wt-gold); }
+.banner.red { background: #ffeeee; border-color: #cc0000; }
+/* Tick boxes: Bootstrap's pale grey outline is hard to see when empty, so draw a bold dark one, a little larger. */
+.form-check { padding-left: 2.25em; }
+.form-check .form-check-input { width: 1.5em; height: 1.5em; margin-top: 0.05em; margin-left: -2.25em; border: 2px solid var(--wt-dark); background-color: #fff; cursor: pointer; }
+.form-check .form-check-input:checked { background-color: var(--wt-dark); border-color: var(--wt-dark); }
+.form-check .form-check-input:focus { border-color: var(--wt-dark); box-shadow: 0 0 0 0.25rem rgba(143, 198, 65, 0.6); }
+.form-check-label { cursor: pointer; }
+/* The permission boxes: each sits in a gold panel until it is ticked, then turns green. */
+.form-check.consent { padding: 0.6rem 0.75rem 0.6rem 3rem; background: #fff8d6; border: 2px solid var(--wt-gold); border-radius: 8px; }
+.form-check.consent:has(:checked) { background: #eeffee; border-color: var(--wt-green); }
+.who-card dt { font-weight: 500; }
+.only-you { display: inline-block; margin-left: 0.4rem; padding: 0 0.4rem; border-radius: 999px; background: #ffe270; font-size: 0.75rem; }
+.photo-field { padding: 0; border: 0; }
+.trap { position: absolute; left: -9999px; }
+.preview-column { align-self: flex-start; }
+@media (min-width: 992px) { .preview-column { position: sticky; top: 0.5rem; max-height: calc(100vh - 1rem); overflow: auto; } }
+.preview { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.75rem; }
+.page-slot { min-width: 0; }
+.page-frame { margin: 0 auto; overflow: hidden; box-shadow: 0 1px 8px rgba(0, 0, 0, 0.18); background: #fff; }
+.page-frame > .page { transform-origin: top left; }
+.preview-stage { position: absolute; left: -9999px; top: 0; visibility: hidden; }
+.fit { padding: 0.35rem 0.6rem; margin-bottom: 0.4rem; border-radius: 6px; font-size: 0.9rem; }
+.fit.yes { background: #eeffee; }
+.fit.no { background: #ffeeee; }
+.fit.warn { background: #ffee99; }
+.app-footer { padding: 1.25rem 1rem; text-align: center; font-size: 0.85rem; color: #666; }
+.queue { font-size: 0.9rem; }
+.queue tbody tr { cursor: pointer; }
+.flag { display: inline-block; margin: 0 0.2rem 0.2rem 0; padding: 0 0.45rem; border-radius: 999px; background: #ffee99; font-size: 0.75rem; }
+.cost-table td, .cost-table th { text-align: right; }
+.cost-table td:first-child, .cost-table th:first-child { text-align: left; }
+#print-root, #proof-root, #cover-root { display: none; }
+body.show-book #print-root { display: flex; flex-wrap: wrap; gap: 0.2in; justify-content: center; padding: 0.2in; zoom: 0.55; }
+body.show-cover #cover-root { display: block; margin: 0 auto 1rem; zoom: 0.55; width: max-content; }
+#print-root .page { box-shadow: 0 1px 8px rgba(0, 0, 0, 0.25); }
+
+.photo-thumb { max-width: 110px; max-height: 110px; border: 1px solid #dedecb; border-radius: 4px; }
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 0.5rem; max-height: 320px; overflow: auto; }
+.gallery:empty { display: none; }
+.gallery-item { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.3rem; background: #fff; border: 1px solid #dedecb; border-radius: 6px; font-size: 0.72rem; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
+.gallery-item:hover, .gallery-item:focus-visible { border-color: var(--wt-dark); }
+.gallery-item img { width: 100%; height: 90px; object-fit: contain; }
+.crop-dialog { width: min(680px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 1rem; border: 1px solid #dedecb; border-radius: 10px; }
+.crop-dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+.crop-stage { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; overflow: hidden; user-select: none; }
+.crop-stage > img { display: block; max-width: 100%; max-height: 60vh; }
+.crop-box { position: absolute; box-sizing: border-box; border: 2px solid #fff; outline: 1px solid #000; box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5); cursor: move; touch-action: none; }
+.crop-handle { position: absolute; width: 22px; height: 22px; background: var(--wt-gold); border: 2px solid var(--wt-dark); border-radius: 50%; }
+.crop-handle.nw { left: -3px; top: -3px; cursor: nwse-resize; }
+.crop-handle.ne { right: -3px; top: -3px; cursor: nesw-resize; }
+.crop-handle.sw { left: -3px; bottom: -3px; cursor: nesw-resize; }
+.crop-handle.se { right: -3px; bottom: -3px; cursor: nwse-resize; }
+
+@media print {
+  html, body { margin: 0; padding: 0; background: #fff; }
+  body.printing-book > *:not(#print-root), body.printing-proof > *:not(#proof-root), body.printing-cover > *:not(#cover-root) { display: none !important; }
+  body.printing-book #print-root { display: block !important; zoom: 1; padding: 0; }
+  body.printing-proof #proof-root { display: block !important; }
+  body.printing-cover #cover-root { display: block !important; zoom: 1; margin: 0; }
+  #print-root .page, #proof-root .page { box-shadow: none; }
+}

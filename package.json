@@ -1,0 +1,15 @@
+{
+  "name": "wikitree-cookbook",
+  "version": "0.3.4",
+  "private": true,
+  "description": "WikiTree members share one family recipe each; the app turns them into a print-ready book.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "serve": "node tools/serve.mjs",
+    "sample": "node tools/sample.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

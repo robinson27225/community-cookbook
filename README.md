@@ -1,0 +1,108 @@
+# WikiTree Community Cookbook
+
+Each WikiTree member shares one special recipe connected to an ancestor or relative. The team reviews the recipes, and the app turns them into a print-ready 6 × 9 book, two pages per recipe, for Amazon KDP.
+
+The idea is Chris Whitten's (24 November 2026). Version 0.3.2 was uploaded on 30 November 2026, with the storage script at 0.3.1. Version 0.3.3 was uploaded too (its files matched the live site on 2 December 2026). Version 0.3.4 is waiting to be uploaded.
+
+## The three parts
+
+| Part | File | Who uses it |
+|---|---|---|
+| Submit page | `app/index.html` | Members: look up a relative, type the recipe, watch the two finished pages, send |
+| Editors' page | `app/editor.html` | The team, with the editor code: review, approve, build the book and cover |
+| Storage | `apps-script/Code.gs` | A Google Apps Script that keeps everything in the team Drive folder `community-cookbook` |
+
+Setup and upload steps are in `~/code/docs/community-cookbook/deploy-steps.md`.
+
+## Files to upload to the Apps server
+
+The whole contents of `app/` go to `apps/robinson27225/community-cookbook/`:
+
+- `index.html`, `editor.html`, `terms.html`
+- `css/app.css`, `css/book.css`
+- `img/`: `apple-touch-icon.png`, `icon-192.png`, `icon-32.png`, `wikitree-logo.png` (the book and cover)
+- `vendor/qrcode.js`
+- `js/`: `api.js`, `book.js`, `bookview.js`, `categories.js`, `config.js`, `cost.js`, `cover.js`, `crop.js`, `draft.js`, `editor.js`, `layout.js`, `login.js`, `people.js`, `pdfsize.js`, `photos.js`, `privacy.js`, `recipe.js`, `recipeform.js`, `report.js`, `submit.js`, `wikitree.js`
+
+Nothing else is uploaded. `apps-script/Code.gs` is pasted into Google Apps Script instead.
+
+## Login and privacy
+
+- The header shows **Logged out** with an **Apps** button, or **Logged in as** your ID. The login cookies are shared with the Tree Apps. Logging in is encouraged, not required.
+- On screen, a member sees whatever WikiTree returns to their login, including living and limited-privacy profiles when they are on the Trusted List.
+- The printed book is a shared copy, so private details start hidden. The page asks WikiTree twice, with and without the login, to tell the two apart.
+- **No living person except the contributor goes in the book** (Chris Whitten, 30 November 2026).
+
+| Relative's profile | Printed by default | With the permission box ticked |
+|---|---|---|
+| Public, deceased | Name, dates, places, code to the profile | Not needed |
+| Limited privacy, deceased | Only what a logged-out visitor sees | The details the member picks |
+| Living, or nothing says they have died | Refused | Refused |
+
+- "Died" means WikiTree flags them as not living, records a death date, or records a birth 100 or more years ago.
+- Only the printable details are sent. The storage script refuses other profile types and empties their details on editor saves.
+- The app can't read names in free text or faces in photos. Members tick a box, and editors check before approving.
+- The storage script trusts the profile type the page sends. It can't ask WikiTree as the member.
+- No email addresses are collected. Photos are redrawn in the browser, which removes location data.
+- The storage script cannot prove who is logged in. It records "logged in as", and editors check anything unusual.
+- The editor code is the only lock on the editors' page. Share it privately and change it in Script properties if it leaks. Everyone who can open the Drive folder can also read the submissions.
+
+## Photos
+
+Each recipe takes up to two photos, one per page.
+
+- **Sources:** upload, a picture link (a WikiTree address containing `photo.php`, or another site that allows its pictures to be read), or the relative's profile photos. Profile photos are offered only for a relative who has died.
+- **Rights:** a profile or linked photo is not necessarily free to use. The member must name an owner, editors see a "check permission" flag, and the permissions list records the address.
+- **Cropping:** done in the browser. Only the cropped picture is sent. The uncropped original stays in the member's browser until sending, so after that a crop can only be tightened.
+- **Place and size:** six places. Automatic size is the largest that fits, up to 60% beside the words, or wider for a middle photo or a bottom photo with the words above it.
+
+## Settings
+
+`app/js/config.js`: `LIVE_SCRIPT_URL` (the web app address from Google), version, edition year, book title, and help page.
+
+Script properties in Apps Script: `OPENS` and `CLOSES` (dates, Eastern time), and `EDITOR_CODE`.
+
+**Changing the contributor terms:** edit `app/terms.html` (and the permission boxes in `recipe.js` if they are affected), then change `TERMS_VERSION` in `app/js/recipe.js`, `apps-script/Code.gs`, and `tools/fictional.mjs`, and `TERMS_DATE` in `recipe.js`. The version is the date, with `.2`, `.3`, and so on for a later change the same day. Upload and deploy together. Members must tick the box again, and earlier recipes show "Agreed to earlier terms" to editors.
+
+## Making the book
+
+1. Editors' page, **Book** tab: fill in the details, then **Build the book**. Fix anything marked too long.
+2. **Save interior PDF** and **Save cover PDF**: in Chrome choose Save as PDF, margins None, background graphics on.
+3. Choose each saved file under the buttons. This sets the exact page size (Chrome is a fraction of a point off) and downloads a `-kdp.pdf` copy.
+4. A person uploads those to KDP and checks them in its previewer.
+
+## Working on it
+
+Needs Node 22 or newer. No packages to install.
+
+- `npm run serve`: the app at http://localhost:8765/ with invented people and in-memory storage. Editor code `test-editor-code`. `MOCK_TODAY=2027-02-01 npm run serve` shows the closed state.
+- `npm test`
+- `npm run sample`: prints books of 50, 100, and 300 invented recipes to `samples/` and checks page count, page size, overflow, and fonts. Needs Chrome and an internet connection (for the Roboto font).
+- `node tools/check-editor-print.mjs`: prints the proof, interior, and cover from the editors' page.
+
+## Testing on the live site
+
+Azure Robinson reported that tests passed on 27 November 2026, and that cropping works well, on version 0.2.1 with the real WikiTree login and profile photos.
+
+On 30 November 2026 the 0.3.0 app files on the server matched the local copies, but the deployed storage script was still the earlier one, so sending failed. Later that day the live site showed 0.3.1 and the deployed script reported 0.3.1. Azure Robinson then uploaded 0.3.2 and reported that it was tested.
+
+Not confirmed yet:
+
+- Saving the interior and cover PDFs through Chrome's print window.
+- KDP's previewer, and a printed proof.
+- Safari, Firefox, and a real phone.
+
+## Known limits
+
+- A paperback cover only. For a hardcover, use KDP's cover calculator template.
+- One interior layout, with an inside margin that suits books up to 700 pages (about 330 recipes). Standard color stops at 600 pages and hardcover at 550.
+- Roboto covers Latin, Greek, and Cyrillic letters. Other alphabets fall back to a computer font; check those pages.
+- The editors' page loads every photo when building, so a large book takes several minutes.
+
+## Credits
+
+- Idea: Chris Whitten.
+- Chapter suggestions adapted from Recipe Roots. Login follows the WikiTree Tree Apps (`LoginManager`) and Name Cloud.
+- QR codes: [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase, MIT licence.
+- Roboto, served by Fontsource through jsDelivr. Bootstrap 5.3.
+- Built by Azure Robinson (Robinson-27225) with Claude Code.

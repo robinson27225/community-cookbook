@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <base href="/">
+  <title>Sample cookbook (invented recipes)</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/roboto@5.0.8/400.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/roboto@5.0.8/400-italic.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/roboto@5.0.8/500.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/roboto@5.0.8/700.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/roboto@5.0.8/700-italic.css">
+  <link rel="stylesheet" href="css/book.css">
+  <style>body { margin: 0; }</style>
+</head>
+<body>
+  <div id="root"></div>
+  <script src="vendor/qrcode.js"></script>
+  <script type="module">
+    // ?count=100 prints a whole book; ?cover=234 prints the cover for that many pages.
+    import { planBook } from '/js/book.js';
+    import { renderBook, setPrintSize, DEFAULT_SETTINGS } from '/js/bookview.js';
+    import { coverSize, renderCover } from '/js/cover.js';
+    import { fictional } from '/tools/fictional.mjs';
+    import { fontsReady, imagesReady } from '/js/layout.js';
+
+    const query = new URLSearchParams(location.search);
+    const root = document.getElementById('root');
+    const settings = { ...DEFAULT_SETTINGS, publisher: 'Sample copy, not for sale', welcome: 'This sample shows the layout of the cookbook.\nEvery person and recipe in it is invented.' };
+    const report = (data) => fetch('/mock/report', { method: 'POST', body: JSON.stringify(data) });
+
+    function picture(width = 1800, height = 1350) {
+      const c = document.createElement('canvas');
+      c.width = width; c.height = height;
+      const x = c.getContext('2d');
+      const g = x.createLinearGradient(0, 0, width, height);
+      g.addColorStop(0, '#e1f0b4'); g.addColorStop(1, '#fcb815');
+      x.fillStyle = g; x.fillRect(0, 0, width, height);
+      x.fillStyle = '#25422d'; x.font = 'bold 120px sans-serif'; x.textAlign = 'center';
+      x.fillText('Sample photo', width / 2, height / 2);
+      return c.toDataURL('image/jpeg', 0.85);
+    }
+
+    if (query.get('cover')) {
+      const size = coverSize('paperback-premium', Number(query.get('cover')));
+      setPrintSize(size.width, size.height);
+      root.append(renderCover(settings, size));
+      await fontsReady(root);
+      await imagesReady(root);
+      await report({ size });
+    } else {
+      setPrintSize(6.125, 9.25);
+      const subs = fictional(Number(query.get('count') || 12), { photo: picture(), tall: picture(1350, 1800) }).map((r) => r.submission);
+      const plan = planBook(subs);
+      const result = await renderBook(root, plan, settings);
+      await report({ total: plan.total, ...result });
+    }
+  </script>
+</body>
+</html>

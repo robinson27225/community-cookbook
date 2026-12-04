@@ -1,0 +1,408 @@
+// Names, privacy, login, recipe checks, costs, and the page plan.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { formatDate, displayName, ancestorLabel, siblingLabel, relationshipFor, cleanWikiTreeId, isWikiTreeId } from '../app/js/people.js';
+import { classify, printableAncestor, isLiving } from '../app/js/privacy.js';
+import { checkLogin, startLogin, cleanAddress, COOKIE_NAME } from '../app/js/login.js';
+import { blankSubmission, problems, flags, creditName, lines, pastCap, CONSENTS, TERMS_VERSION, RECIPE_CAP } from '../app/js/recipe.js';
+import { printCost, minimumPrice, royalty } from '../app/js/cost.js';
+import { coverSize } from '../app/js/cover.js';
+import { planBook, placeKey, ancestorKey, CONTENTS_ROWS, INDEX_ROWS } from '../app/js/book.js';
+import { permissionsCsv, csvCell } from '../app/js/report.js';
+import { exactPageSize } from '../app/js/pdfsize.js';
+import { photosToSend, placeOf, sizeOf, withoutBullet, isHeading } from '../app/js/recipe.js';
+import { photoLink, fullPhotoPath, cropPixels, downloadPhoto } from '../app/js/photos.js';
+import { adjustCrop } from '../app/js/crop.js';
+import { WikiTree } from '../app/js/wikitree.js';
+import { PEOPLE, view, answer } from '../tools/mock-wikitree.mjs';
+import { fictional } from '../tools/fictional.mjs';
+
+const YEAR = 2026;
+const byName = (name) => PEOPLE.find((p) => p.Name === name);
+const look = (name, viewer) => classify(view(byName(name), viewer), view(byName(name), ''), YEAR);
+
+test('dates and names read the WikiTree way', () => {
+  assert.equal(formatDate('1907-11-14'), '14 November 1907');
+  assert.equal(formatDate('1907-00-00', 'guess'), 'about 1907');
+  assert.equal(formatDate('1907-05-00', 'before'), 'before May 1907');
+  assert.equal(formatDate('0000-00-00'), '');
+  assert.equal(displayName({ FirstName: 'Mary', MiddleName: 'Jane', LastNameAtBirth: 'Smith', LastNameCurrent: 'Jones' }), 'Mary Jane (Smith) Jones');
+  assert.equal(cleanWikiTreeId(' https://www.wikitree.com/wiki/Van_Dyke-3?x=1 '), 'Van_Dyke-3');
+  assert.ok(isWikiTreeId('Müller-12'));
+  assert.ok(!isWikiTreeId('Smith'));
+});
+
+test('relationships', () => {
+  assert.equal(ancestorLabel(1, 'Female'), 'mother');
+  assert.equal(ancestorLabel(3, 'Male'), 'great-grandfather');
+  assert.equal(ancestorLabel(5, 'Female'), '3rd great-grandmother');
+  assert.equal(siblingLabel(1, 'Female'), 'aunt');
+  assert.equal(siblingLabel(3, 'Male'), '2nd great-uncle');
+  const people = new Map([[1, { Id: 1, Name: 'A-1', Mother: 2 }], [2, { Id: 2, Name: 'B-1', Mother: 3 }], [3, { Id: 3, Name: 'C-1' }]]);
+  assert.equal(relationshipFor(people, 'A-1', { Id: 3, Gender: 'Female' }), 'grandmother');
+  assert.equal(relationshipFor(people, 'A-1', { Id: 9, Gender: 'Female', Mother: 3 }), 'aunt');
+  assert.equal(relationshipFor(people, 'A-1', { Id: 9, Gender: 'Male' }), '');
+});
+
+test('adoptive and birth parents both give a relationship', () => {
+  // Mother (2) is adoptive and BioMother (4) is the birth mother. A negative number is a parent hidden by privacy.
+  const people = new Map([
+    [1, { Id: 1, Name: 'A-1', Mother: 2, BioMother: 4, BioFather: -1 }],
+    [2, { Id: 2, Name: 'B-1', Mother: 3 }], [3, { Id: 3, Name: 'C-1' }],
+    [4, { Id: 4, Name: 'D-1', Father: 5 }], [5, { Id: 5, Name: 'E-1' }],
+  ]);
+  assert.equal(relationshipFor(people, 'A-1', { Id: 2, Gender: 'Female' }), 'mother');
+  assert.equal(relationshipFor(people, 'A-1', { Id: 4, Gender: 'Female' }), 'mother');
+  assert.equal(relationshipFor(people, 'A-1', { Id: 3, Gender: 'Female' }), 'grandmother');
+  assert.equal(relationshipFor(people, 'A-1', { Id: 5, Gender: 'Male' }), 'grandfather');
+  assert.equal(relationshipFor(people, 'A-1', { Id: 9, Gender: 'Male', BioFather: 5 }), 'uncle');
+});
+
+test('a large family tree is read page by page, so close relatives are not cut off', async () => {
+  const starts = [];
+  const fetchImpl = async (url, { body }) => {
+    const start = Number(new URLSearchParams(body).get('start'));
+    starts.push(start);
+    const count = start ? 2 : 1000;
+    const people = Object.fromEntries(Array.from({ length: count }, (_, i) => [start + i + 1, { Id: start + i + 1 }]));
+    return { ok: true, status: 200, json: async () => [{ status: start ? '' : 'Maximum number of profiles (1025) reached.', people }] };
+  };
+  const people = await new WikiTree({ fetchImpl }).getAncestors('A-1', false);
+  assert.deepEqual(starts, [0, 1000]);
+  assert.equal(people.size, 1002);
+});
+
+test('a public deceased profile prints in full', () => {
+  const info = look('Demo-Public-4', '');
+  assert.equal(info.type, 'public');
+  const a = printableAncestor(info, 'Demo-Public-4', { relationship: 'great-grandmother' });
+  assert.equal(a.name, 'Nora (Madeup) Invented');
+  assert.equal(a.surname, 'Madeup');
+  assert.equal(a.born, '1884');
+  assert.equal(a.wtId, 'Demo-Public-4');
+});
+
+test('a limited profile prints only what logged-out visitors see, unless permitted field by field', () => {
+  const info = look('Demo-Private-3', 'Demo-Member-1');
+  assert.equal(info.type, 'limited');
+  assert.equal(info.screen.born, '9 June 1921');
+  assert.ok(info.privateOnly.includes('born'));
+  const plain = printableAncestor(info, 'Demo-Private-3', { relationship: 'grandmother', include: { born: true } });
+  assert.equal(plain.born, '', 'a field tick does nothing without the permission tick');
+  assert.equal(plain.birthPlace, '');
+  assert.equal(plain.died, '1990s');
+  assert.ok(!JSON.stringify(plain).includes('Sampleville'));
+  const some = printableAncestor(info, 'Demo-Private-3', { relationship: 'grandmother', permission: true, include: { born: true } });
+  assert.equal(some.born, '9 June 1921');
+  assert.equal(some.birthPlace, '');
+});
+
+test('a private profile is not called public just because the member is logged out', () => {
+  for (const viewer of ['', 'Demo-Visitor-2']) {
+    const info = look('Demo-Private-3', viewer);
+    assert.equal(info.type, 'limited');
+    assert.deepEqual(info.privateOnly, []);
+    const a = printableAncestor(info, 'Demo-Private-3', { relationship: 'grandmother', permission: true, include: { born: true } });
+    assert.equal(a.born, '');
+    assert.doesNotMatch(JSON.stringify(a), /1921|Sampleville/);
+  }
+});
+
+test('a living relative is never printed, whatever is ticked', () => {
+  const info = look('Demo-Living-2', 'Demo-Member-1');
+  assert.equal(info.type, 'living');
+  const out = printableAncestor(info, 'Demo-Living-2', { relationship: 'mother', permission: true, name: 'Marian', include: { born: true } });
+  assert.deepEqual(out, { profileType: 'living', relationship: 'mother', permission: false, wtId: '', name: '', surname: '', born: '', birthPlace: '', died: '', deathPlace: '' });
+  const sub = structuredClone(fictional(1)[0].submission);
+  sub.ancestor = out;
+  assert.ok(problems(sub).some((p) => /who has died/.test(p)));
+  assert.ok(flags(sub).includes('Living relative: leave out'));
+});
+
+test('not trusted or logged out: a living profile shows and prints nothing from WikiTree', () => {
+  for (const viewer of ['', 'Demo-Visitor-2']) {
+    const info = look('Demo-Living-2', viewer);
+    assert.equal(info.type, 'living');
+    assert.equal(info.screen.name, '');
+    assert.doesNotMatch(JSON.stringify(info), /Marian|1952|Exampletown/);
+  }
+});
+
+test('living is presumed only for recent births with no death recorded', () => {
+  assert.ok(isLiving({ BirthDate: '1950-01-01' }, YEAR));
+  assert.ok(!isLiving({ BirthDate: '1850-01-01' }, YEAR));
+  assert.ok(!isLiving({ BirthDate: '1950-01-01', IsLiving: 0 }, YEAR));
+  assert.ok(!isLiving({ BirthDate: '1950-01-01', DeathDateDecade: '2000s' }, YEAR));
+  assert.equal(classify({ FirstName: 'A', BirthPlace: 'x' }, { Id: 1, Name: 'A-1' }, YEAR).type, 'hidden', 'no sign of death: cannot be included');
+  assert.equal(classify({ Id: 1, Name: 'A-1' }, { Id: 1, Name: 'A-1' }, YEAR).type, 'hidden');
+  const nameOnly = { FirstName: 'A', Privacy: 60 };
+  assert.equal(classify(nameOnly, nameOnly, YEAR).type, 'hidden', 'a public profile with no dates and no flag is not assumed dead');
+  const old = { FirstName: 'A', Privacy: 60, BirthDate: '1850-00-00' };
+  assert.equal(classify(old, old, YEAR).type, 'public');
+  const unnamed = { Id: 1, Name: 'A-1', IsLiving: 0 };
+  assert.equal(classify(unnamed, unnamed, YEAR).type, 'limited', 'known to have died, nothing else visible');
+});
+
+test('lookUp asks as a visitor without the login, and as the member with it', async () => {
+  const asked = [];
+  const wt = new WikiTree({ apiUrl: 'x', fetchImpl: async (_, o) => { asked.push(o.credentials); const params = Object.fromEntries(new URLSearchParams(o.body)); assert.ok(params.appId); return { ok: true, status: 200, json: async () => answer(params, o.credentials === 'include' ? 'Demo-Member-1' : '') }; } });
+  const found = await wt.lookUp('Demo-Private-3', true);
+  assert.deepEqual(asked, ['omit', 'include']);
+  assert.equal(found.publicView.BirthLocation, undefined);
+  assert.match(found.memberView.BirthLocation, /Sampleville/);
+  asked.length = 0;
+  await wt.lookUp('Demo-Private-3', false);
+  assert.deepEqual(asked, ['omit'], 'logged out never sends a login');
+  assert.equal((await wt.lookUp('Nobody-9', false)).found, false);
+});
+
+const fakePage = (href, cookie = '') => {
+  const jar = new Map(cookie ? cookie.split('; ').map((c) => c.split('=')) : []);
+  return {
+    doc: { get cookie() { return [...jar].map(([k, v]) => `${k}=${v}`).join('; '); }, set cookie(text) { const [pair, ...rest] = text.split('; '); const [k, v] = pair.split('='); if (rest.some((r) => r.startsWith('expires'))) jar.delete(k); else jar.set(k, v); } },
+    loc: { href },
+    hist: { replaced: '', replaceState(_, __, url) { this.replaced = url; } },
+  };
+};
+const fakeWt = (reply) => ({ sent: [], async post(p) { this.sent.push(p); return reply(p); } });
+
+test('login: the authcode is exchanged once, saved, and removed from the address', async () => {
+  const env = fakePage('https://apps.wikitree.com/apps/x/?authcode=abc#test');
+  const wt = fakeWt(() => ({ clientLogin: { result: 'Success', username: 'Demo-Member-1', userid: 7 } }));
+  const out = await checkLogin(wt, env);
+  assert.deepEqual(out.user, { name: 'Demo-Member-1', id: '7' });
+  assert.equal(env.hist.replaced, 'https://apps.wikitree.com/apps/x/#test');
+  assert.match(env.doc.cookie, new RegExp(`${COOKIE_NAME}=Demo-Member-1`));
+});
+
+test('login: a saved login is checked, and forgotten when it has expired', async () => {
+  const saved = `${COOKIE_NAME}=Demo-Member-1; WikiTreeAPI_userId=7`;
+  const live = await checkLogin(fakeWt(() => ({ clientLogin: { result: 'ok' } })), fakePage('https://a.test/', saved));
+  assert.equal(live.user.name, 'Demo-Member-1');
+  const env = fakePage('https://a.test/', saved);
+  const gone = await checkLogin(fakeWt(() => ({ clientLogin: { result: 'error' } })), env);
+  assert.deepEqual(gone, { user: null, problem: 'expired' });
+  assert.equal(env.doc.cookie, '');
+  assert.deepEqual(await checkLogin(fakeWt(() => ({})), fakePage('https://a.test/')), { user: null, problem: '' });
+  assert.equal((await checkLogin(fakeWt(() => ({ clientLogin: { result: 'Fail' } })), fakePage('https://a.test/?authcode=bad'))).problem, 'failed');
+});
+
+test('login: the button posts to WikiTree with an appId and a return address', () => {
+  const inputs = {};
+  let submitted = false;
+  const doc = { createElement: (tag) => (tag === 'form' ? { appendChild: (i) => { inputs[i.name] = i.value; }, submit: () => { submitted = true; } } : {}), body: { appendChild: () => {} } };
+  startLogin({ doc, loc: { href: 'https://a.test/x?authcode=old' }, apiUrl: 'https://api.wikitree.com/api.php' });
+  assert.ok(submitted);
+  assert.equal(inputs.action, 'clientLogin');
+  assert.equal(inputs.appId, 'WikiTreeCookbook');
+  assert.equal(inputs.returnURL, 'https://a.test/x');
+  assert.equal(cleanAddress('https://a.test/?a=1&authcode=2'), 'https://a.test/?a=1');
+});
+
+test('recipe checks and editor flags', () => {
+  const sub = blankSubmission(2027);
+  assert.ok(problems(sub).length >= 6);
+  const good = fictional(1)[0].submission;
+  assert.deepEqual(problems(good), []);
+  assert.ok(problems({ ...good, consents: { ...good.consents, publish: false } }).includes('Tick all the permission boxes.'));
+  assert.deepEqual(lines('a\r\n\n  b  '), ['a', 'b']);
+  const odd = structuredClone(good);
+  odd.ancestor = { ...odd.ancestor, profileType: 'limited', permission: true, wtId: 'X-1' };
+  odd.contributor.loggedInAs = 'Other-2';
+  odd.photos = [{ slot: 'dish', dpi: 90 }];
+  assert.deepEqual(flags(odd, { ancestorCounts: new Map([['X-1', 2]]) }), ['Private details, permission ticked', 'Logged in as Other-2', 'Low-resolution photo', 'Repeat ancestor']);
+  assert.equal(creditName({ name: 'Robin Sample', wtId: 'S-1', credit: 'first' }), 'Robin');
+  assert.equal(creditName({ name: 'Robin Sample', wtId: 'S-1', credit: 'id' }), 'S-1');
+});
+
+test('costs match the plan’s table, read from KDP', () => {
+  const table = [[134, 9.71, 16.19, 4.42, 8.84, 14.36, 23.94], [234, 16.21, 27.02, 6.97, 11.62, 20.86, 34.77], [334, 22.71, 37.85, 9.52, 15.87, 27.36, 45.6], [434, 29.21, 48.69, 12.07, 20.12, 33.86, 56.44]];
+  for (const [pages, p, pm, s, sm, h, hm] of table) {
+    assert.deepEqual([printCost('paperback-premium', pages), printCost('paperback-standard', pages), printCost('hardcover-premium', pages)], [p, s, h]);
+    assert.deepEqual([minimumPrice(p), minimumPrice(s), minimumPrice(h)], [pm, sm, hm]);
+  }
+  assert.equal(printCost('paperback-premium', 32), 3.6);
+  assert.equal(printCost('paperback-standard', 634), null);
+  assert.equal(printCost('hardcover-premium', 60), null);
+  assert.equal(royalty('paperback-premium', 234, 29.99), 1.78);
+});
+
+test('cover size follows KDP’s spine formula', () => {
+  const c = coverSize('paperback-premium', 234);
+  assert.equal(c.spine, 0.5492);
+  assert.equal(c.width, 12.7992);
+  assert.equal(c.height, 9.25);
+  assert.ok(c.spineText);
+  assert.ok(!coverSize('paperback-standard', 72).spineText);
+  assert.equal(coverSize('hardcover-premium', 200), null);
+});
+
+test('every recipe spreads over a left and right page, and listed page numbers are true', () => {
+  for (const count of [1, 7, 50, 100, 300]) {
+    const subs = fictional(count).map((r) => r.submission);
+    const plan = planBook(subs);
+    assert.equal(plan.total % 2, 0);
+    assert.ok(plan.total >= 24);
+    plan.pages.forEach((p, i) => { assert.equal(p.number, i + 1); assert.equal(p.side, (i + 1) % 2 ? 'right' : 'left'); });
+    const stories = plan.pages.filter((p) => p.type === 'story');
+    assert.equal(stories.length, count);
+    for (const s of stories) {
+      assert.equal(s.side, 'left');
+      const next = plan.pages[s.number];
+      assert.equal(next.type, 'recipe');
+      assert.equal(next.sub, s.sub);
+    }
+    for (const p of plan.pages.filter((x) => x.type === 'chapter-title')) assert.equal(p.side, 'left');
+    const pageOf = new Map(stories.map((s) => [s.number, s.sub]));
+    const contents = plan.pages.filter((p) => p.type === 'contents').flatMap((p) => p.rows);
+    assert.ok(plan.pages.filter((p) => p.type === 'contents').every((p) => p.rows.length <= CONTENTS_ROWS));
+    for (const sub of subs) assert.ok(contents.some((r) => r.label === sub.recipe.title && pageOf.get(Number(r.numbers))?.recipe.title === sub.recipe.title));
+    const index = plan.pages.filter((p) => p.type === 'index');
+    assert.ok(index.every((p) => p.rows.length <= INDEX_ROWS));
+    const listed = index.filter((p) => p.title === 'Contributors').flatMap((p) => p.rows).flatMap((r) => r.numbers.split(', ').map(Number));
+    assert.deepEqual(listed.sort((a, b) => a - b), [...pageOf.keys()], 'no page number is dropped');
+    assert.ok(subs.every((s) => !('__page' in s)));
+  }
+});
+
+test('the ancestors index shows each printable WikiTree ID, and keeps namesakes apart', () => {
+  const subs = fictional(3).map((r) => r.submission);
+  for (const [i, sub] of subs.entries()) sub.ancestor = { ...sub.ancestor, name: 'Nora Madeup', surname: 'Madeup', wtId: i < 2 ? `Madeup-${i + 1}` : '' };
+  subs.push({ ...structuredClone(subs[0]), ancestor: { ...subs[0].ancestor, name: '', wtId: 'Secret-1' } });
+  const rows = planBook(subs).pages.filter((p) => p.title === 'Ancestors and Relatives').flatMap((p) => p.rows);
+  assert.deepEqual(rows.map((r) => [r.label, r.tag]), [['Madeup, Nora', ''], ['Madeup, Nora', 'Madeup-1'], ['Madeup, Nora', 'Madeup-2']]);
+});
+
+test('index keys leave out people who are not named', () => {
+  assert.equal(placeKey('Raton, Colfax, New Mexico, United States'), 'United States, New Mexico');
+  assert.equal(ancestorKey({ name: 'Nora (Madeup) Invented', surname: 'Madeup' }), 'Madeup, Nora (Invented)');
+  assert.equal(ancestorKey({ name: 'Nora Anne Madeup', surname: 'Madeup' }), 'Madeup, Nora Anne');
+  assert.equal(ancestorKey({ name: '', surname: '' }), '');
+});
+
+test('PDF page sizes are made exact without moving other bytes', () => {
+  const pdf = Buffer.from('%PDF-1.4\n1 0 obj <</Type /Page /MediaBox [0 0 440.88 666]>> endobj\n2 0 obj <</MediaBox [0 0 440.88 666]>>\n', 'latin1');
+  const out = exactPageSize(pdf, 6.125, 9.25);
+  assert.equal(out.found, 2);
+  assert.equal(out.bytes.length, pdf.length);
+  assert.match(Buffer.from(out.bytes).toString('latin1'), /\/MediaBox \[0 0 441 666 *\]/);
+  const cover = exactPageSize(Buffer.from('<</MediaBox [0 0 922.07996 666]>>'), 12.7992, 9.25);
+  assert.match(Buffer.from(cover.bytes).toString('latin1'), /0 0 921.542 666/);
+  const tight = exactPageSize(Buffer.from('<</MediaBox [0 0 920.88 666]>>'), 12.7945, 9.25);
+  assert.match(Buffer.from(tight.bytes).toString('latin1'), /0 0 921.2 666 *\]/, 'fewer decimals when space is short');
+  assert.throws(() => exactPageSize(Buffer.from('<</MediaBox [0 0 612 792]>>'), 6.125, 9.25), /not 6.125 by 9.25/);
+  assert.throws(() => exactPageSize(Buffer.from('nothing'), 6.125, 9.25), /No pages/);
+});
+
+test('the permissions list cannot run formulas', () => {
+  assert.equal(csvCell('=1+1'), `"'=1+1"`);
+  const csv = permissionsCsv(fictional(2));
+  assert.equal(csv.split('\r\n').length, 3);
+});
+
+test('only the cropped picture is sent, never the original', () => {
+  const [fresh, stored] = photosToSend([
+    { slot: 'story', data: 'new', original: { data: 'whole picture' }, crop: { x: 0 }, size: 40 },
+    { slot: 'dish', data: 'old', fileId: 'f1', original: { data: 'whole picture' } },
+  ]);
+  assert.deepEqual(fresh, { slot: 'story', size: 40, data: 'new' });
+  assert.deepEqual(stored, { slot: 'dish', fileId: 'f1' });
+});
+
+test('picture links: WikiTree addresses are tidied, others must be secure', () => {
+  const live = 'https://www.wikitree.com';
+  const full = 'https://www.wikitree.com/photo.php/c/c7/Jones-59319-2.jpg';
+  for (const input of [full, 'http://wikitree.com/photo.php/c/c7/Jones-59319-2.jpg', 'www.wikitree.com/photo.php/c/c7/Jones-59319-2.jpg', '/photo.php/thumb/c/c7/Jones-59319-2.jpg/300px-Jones-59319-2.jpg']) {
+    assert.deepEqual(photoLink(input, live), { url: full }, input);
+  }
+  assert.equal(fullPhotoPath('/photo.php/c/c7/A.jpg'), '/photo.php/c/c7/A.jpg');
+  assert.match(photoLink('https://www.wikitree.com/photo/jpg/Ihda-1', live).error, /photo\.php/);
+  assert.ok(photoLink('https://www.wikitree.com/wiki/Ihda-1', live).error);
+  assert.ok(photoLink('http://example.org/a.jpg', live).error);
+  assert.ok(photoLink('javascript:alert(1)', live).error);
+  assert.ok(photoLink('', live).error);
+  assert.deepEqual(photoLink('https://example.org/a.jpg', live), { url: 'https://example.org/a.jpg' });
+});
+
+test('picture downloads send the login only to WikiTree, and explain failures', async () => {
+  const sent = [];
+  const blocked = async (url, o) => { sent.push(o.credentials); assert.equal(o.cache, 'no-store', 'a saved copy would be refused'); throw new TypeError('Failed to fetch'); };
+  await assert.rejects(downloadPhoto('https://example.org/a.jpg', blocked), /Save it to your computer/);
+  await assert.rejects(downloadPhoto('https://www.wikitree.com/photo.php/a.jpg', blocked), /Save it/);
+  await assert.rejects(downloadPhoto('https://www.wikitree.com.example.org/photo.php/a.jpg', blocked), /Save it/);
+  assert.deepEqual(sent, ['omit', 'include', 'omit']);
+  await assert.rejects(downloadPhoto('https://example.org/a', async () => ({ ok: true, blob: async () => ({ type: 'text/html', size: 1 }) })), /not lead to a picture/);
+  await assert.rejects(downloadPhoto('https://example.org/a', async () => ({ ok: false, status: 404 })), /404/);
+});
+
+test('cropping stays inside the picture', () => {
+  assert.deepEqual(cropPixels({ x: 0.25, y: 0.5, w: 0.5, h: 0.5 }, 1000, 800), { x: 250, y: 400, w: 500, h: 400 });
+  assert.deepEqual(cropPixels({ x: 0.9, y: 0, w: 0.9, h: 2 }, 100, 100), { x: 90, y: 0, w: 10, h: 100 });
+  assert.deepEqual(adjustCrop({ x: 0.5, y: 0.5, w: 0.4, h: 0.4 }, 'move', 1, -1), { x: 0.6, y: 0, w: 0.4, h: 0.4 });
+  const smaller = adjustCrop({ x: 0, y: 0, w: 1, h: 1 }, 'nw', 2, 2);
+  assert.ok(smaller.w > 0.04 && smaller.h > 0.04 && smaller.x + smaller.w <= 1.000001);
+});
+
+test('photo place and size fall back safely, and pasted lists are tidied', () => {
+  assert.equal(placeOf({ slot: 'story' }), 'top-right');
+  assert.equal(placeOf({ slot: 'dish', place: 'toString' }), 'bottom-right');
+  assert.equal(placeOf({ slot: 'dish', place: 'top' }), 'top');
+  assert.deepEqual([sizeOf({}), sizeOf({ size: 10 }), sizeOf({ size: '55' }), sizeOf({ size: 400 })], [0, 0, 55, 100]);
+  assert.equal(withoutBullet('• Two eggs'), 'Two eggs');
+  assert.equal(withoutBullet('- Two eggs'), 'Two eggs');
+  assert.equal(withoutBullet('-18 degrees'), '-18 degrees');
+  assert.ok(isHeading('FOR THE SAUCE OR GLAZE'));
+  assert.ok(isHeading('For the frosting:'));
+  assert.ok(!isHeading('2 EGGS'));
+  assert.ok(!isHeading('Two eggs'));
+});
+
+test('a linked photo needs an owner, and is flagged for editors', () => {
+  const sub = structuredClone(fictional(1)[0].submission);
+  sub.photos = [{ slot: 'story', caption: '', credit: '', sourceUrl: 'https://www.wikitree.com/photo.php/a.jpg' }];
+  assert.ok(problems(sub).includes('Say who owns the story page photo: fill in “Owner or collection” under it.'));
+  assert.ok(flags(sub).includes('Linked photo: check permission'));
+
+  sub.photos.unshift({ slot: 'dish', caption: '', credit: '  ', sourceUrl: 'https://www.wikitree.com/photo.php/b.jpg' });
+  assert.ok(problems(sub).includes('Say who owns the story page photo and the recipe page photo: fill in “Owner or collection” under each.'));
+  sub.photos[1].credit = 'Used with permission';
+  assert.ok(problems(sub).includes('Say who owns the recipe page photo: fill in “Owner or collection” under it.'));
+  sub.photos[0].sourceUrl = ''; // an uploaded picture needs no owner
+  assert.ok(!problems(sub).some((p) => /who owns/.test(p)));
+});
+
+test('profile photos are listed with full and small addresses, photos first', async () => {
+  const wt = new WikiTree({ apiUrl: 'x', fetchImpl: async (_, o) => ({ ok: true, status: 200, json: async () => answer(Object.fromEntries(new URLSearchParams(o.body)), '') }) });
+  const found = await wt.getPhotos('Demo-Public-4', false);
+  assert.deepEqual(found.map((p) => p.isSource), [false, true]);
+  assert.match(found[0].full, /\/photo\.php\/a\/ab\/Demo-family\.png$/);
+  assert.match(found[0].thumb, /300px-/);
+  assert.deepEqual(await wt.getPhotos('Demo-Private-3-nobody', false), []);
+});
+
+test('terms are agreed by version, and recipes past the planned size are flagged', () => {
+  const sub = structuredClone(fictional(1)[0].submission);
+  sub.consents.terms = false;
+  assert.ok(problems(sub).includes('Tick all the permission boxes.'));
+  sub.termsVersion = '2026-01-01';
+  assert.ok(flags(sub).includes('Agreed to earlier terms'));
+  sub.termsVersion = '';
+  assert.ok(flags(sub).includes('No terms agreement'));
+  assert.deepEqual(Object.keys(CONSENTS), Object.keys(blankSubmission(2027).consents));
+  const csv = permissionsCsv(fictional(1));
+  assert.match(csv, /"Terms version","Agreed on"/);
+  assert.ok(csv.includes(`"${TERMS_VERSION}","2026-12-07"`));
+
+  const rows = Array.from({ length: RECIPE_CAP + 3 }, (_, i) => ({ id: `r${i}`, status: i === 0 ? 'excluded' : 'new', created: new Date(Date.UTC(2026, 11, 1, 0, i)).toISOString() }));
+  assert.deepEqual([...pastCap(rows.toReversed())], [`r${RECIPE_CAP + 1}`, `r${RECIPE_CAP + 2}`]);
+  assert.ok(flags(sub, { overCap: true }).includes(`Past the first ${RECIPE_CAP}`));
+});
+
+test('the terms page, the app, and the storage script name the same terms', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const [page, script] = await Promise.all(['../app/terms.html', '../apps-script/Code.gs'].map((f) => readFile(new URL(f, import.meta.url), 'utf8')));
+  assert.ok(script.includes(`var TERMS_VERSION = '${TERMS_VERSION}'`));
+  const shown = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${TERMS_VERSION.slice(0, 10)}T12:00:00Z`));
+  assert.ok(page.includes(`Version of ${shown}`));
+  assert.ok(CONSENTS.terms.includes(shown));
+});

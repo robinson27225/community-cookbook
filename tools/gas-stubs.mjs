@@ -1,0 +1,84 @@
+// Just enough stand-in Google services, held in memory, to run apps-script/Code.gs on this computer.
+// Used by the tests and by the local server. Nothing here talks to Google.
+import { readFileSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import vm from 'node:vm';
+
+export function loadBackend({ today = '2026-12-10', opens = '2026-12-07', closes = '2027-01-10', code = 'test-editor-code' } = {}) {
+  const files = new Map(); // id -> { name, bytes, folder }
+  const folders = new Map(); // id -> { name, parent }
+  const sheets = new Map(); // id -> rows
+  const props = new Map();
+  const state = { today, sleeps: 0, locked: false, errors: [] };
+  const ID = () => randomUUID();
+
+  const blobOf = (file) => ({
+    getBytes: () => [...file.bytes].map((b) => (b > 127 ? b - 256 : b)),
+    getDataAsString: () => file.bytes.toString('utf8'),
+  });
+  const fileHandle = (id) => {
+    const file = files.get(id);
+    if (!file) throw new Error(`No file ${id}`);
+    return { getId: () => id, getName: () => file.name, getBlob: () => blobOf(file), moveTo: (folder) => { file.folder = folder.getId(); } };
+  };
+  const folderHandle = (id) => ({
+    getId: () => id,
+    createFolder: (name) => { const child = ID(); folders.set(child, { name, parent: id }); return folderHandle(child); },
+    createFile: (a, content) => {
+      const fileId = ID();
+      if (typeof a === 'string') files.set(fileId, { name: a, bytes: Buffer.from(content, 'utf8'), folder: id });
+      else files.set(fileId, { name: a.name, bytes: Buffer.from(a.bytes.map((b) => b & 255)), folder: id });
+      return fileHandle(fileId);
+    },
+  });
+
+  // Sheets keeps a value that starts with an apostrophe as text and does not return the apostrophe.
+  const asStored = (values) => values.map((v) => {
+    if (typeof v !== 'string') return v;
+    if (v.startsWith('=')) throw new Error(`A formula reached the sheet: ${v}`);
+    return v.startsWith("'") ? v.slice(1) : v;
+  });
+  const sheetHandle = (id) => ({
+    appendRow: (values) => sheets.get(id).push(asStored(values)),
+    getDataRange: () => ({ getValues: () => sheets.get(id).map((r) => [...r]) }),
+    getRange: (line) => ({ setValues: ([values]) => { sheets.get(id)[line - 1] = asStored(values); } }),
+  });
+
+  const context = vm.createContext({
+    console: { log: () => {}, error: (error) => state.errors.push(String(error)) },
+    Logger: { log: () => {} },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props.get(k) ?? null, setProperty: (k, v) => props.set(k, String(v)) }) },
+    DriveApp: {
+      getFolderById: (id) => { if (!folders.has(id)) folders.set(id, { name: 'community-cookbook' }); return folderHandle(id); },
+      getFileById: fileHandle,
+    },
+    SpreadsheetApp: {
+      create: (name) => { const id = ID(); sheets.set(id, []); files.set(id, { name, bytes: Buffer.alloc(0), folder: 'root' }); return { getId: () => id, getSheets: () => [sheetHandle(id)] }; },
+      openById: (id) => ({ getSheets: () => [sheetHandle(id)] }),
+    },
+    LockService: { getScriptLock: () => ({ tryLock: () => { if (state.locked) return false; state.locked = true; return true; }, releaseLock: () => { state.locked = false; } }) },
+    Utilities: {
+      getUuid: () => randomUUID(),
+      sleep: () => { state.sleeps += 1; },
+      formatDate: () => state.today,
+      base64Decode: (text) => [...Buffer.from(text, 'base64')].map((b) => (b > 127 ? b - 256 : b)),
+      base64Encode: (bytes) => Buffer.from(bytes.map((b) => b & 255)).toString('base64'),
+      computeDigest: (_, text) => [...createHash('sha256').update(text).digest()],
+      DigestAlgorithm: { SHA_256: 'sha256' },
+      newBlob: (bytes, type, name) => ({ bytes, type, name }),
+    },
+    ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (text) => ({ text, setMimeType() { return this; } }) },
+  });
+  vm.runInContext(readFileSync(new URL('../apps-script/Code.gs', import.meta.url), 'utf8'), context, { filename: 'Code.gs' });
+
+  props.set('OPENS', opens);
+  props.set('CLOSES', closes);
+  props.set('EDITOR_CODE', code);
+  context.setup();
+
+  return {
+    state, files, folders, sheets, props,
+    post: (body) => JSON.parse(context.doPost({ postData: { contents: typeof body === 'string' ? body : JSON.stringify(body) } }).text),
+    get: () => JSON.parse(context.doGet().text),
+  };
+}
