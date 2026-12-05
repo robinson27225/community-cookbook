@@ -16,7 +16,7 @@ const send = (backend, submission, more = {}) => backend.post({ action: 'submit'
 
 test('open and closed follow the dates, and the team code can test while closed', () => {
   const early = loadBackend({ today: '2026-12-01' });
-  assert.deepEqual(early.get(), { ok: true, open: false, early: true, opens: '2026-12-07', closes: '2027-01-10', version: '0.3.1' });
+  assert.deepEqual(early.get(), { ok: true, open: false, early: true, opens: '2026-12-07', closes: '2027-01-10', version: '0.4.0' });
   assert.equal(send(early, recipe()).code, 'closed');
   assert.equal(send(early, recipe(), { code: 'wrong' }).code, 'closed');
   assert.ok(send(early, recipe(), { code: CODE }).ok);
@@ -52,6 +52,19 @@ test('one recipe per member, until it is excluded', () => {
   assert.ok(backend.post({ action: 'save', code: CODE, id: first.id, version: 1, status: 'excluded', notes: '' }).ok);
   assert.ok(send(backend, recipe()).ok);
   assert.equal(send(backend, recipe(), { id: first.id, token: first.token }).code, 'excluded');
+});
+
+test('the chosen flag is stored for a relative who can be in the book, and cleaned or dropped otherwise', () => {
+  const backend = loadBackend();
+  assert.ok(send(backend, recipe(0, { ancestor: { ...recipe(0).ancestor, country: 'gb-sct' } })).ok);
+  assert.ok(send(backend, recipe(1, { ancestor: { ...recipe(1).ancestor, country: '<script>' } })).ok);
+  const rows = backend.post({ action: 'list', code: CODE }).rows;
+  assert.equal(rows[0].submission.ancestor.country, 'gb-sct');
+  assert.equal(rows[1].submission.ancestor.country, '');
+  const stored = () => [...backend.files.values()].map((f) => f.bytes.toString('utf8')).join('');
+  assert.doesNotMatch(stored(), /<script>/);
+  const living = { profileType: 'living', relationship: 'mother', permission: false, wtId: '', name: '', surname: '', born: '', birthPlace: '', died: '', deathPlace: '', country: 'us' };
+  assert.equal(send(loadBackend(), recipe(2, { ancestor: living })).code, 'living');
 });
 
 test('the server refuses a relative who is not shown to have died, and stores nothing about them', () => {

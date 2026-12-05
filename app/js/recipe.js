@@ -51,7 +51,7 @@ export function blankSubmission(edition) {
   return {
     edition,
     contributor: { wtId: '', name: '', credit: 'full', loggedInAs: '' },
-    ancestor: { profileType: '', relationship: '', permission: false, wtId: '', name: '', surname: '', born: '', birthPlace: '', died: '', deathPlace: '' },
+    ancestor: { profileType: '', relationship: '', permission: false, wtId: '', name: '', surname: '', born: '', birthPlace: '', died: '', deathPlace: '', country: '' },
     recipe: { title: '', category: '', story: '', yield: '', ingredients: [], directions: [], source: '' },
     photos: [],
     consents: { ownWords: false, photoRights: false, noLiving: false, publish: false, terms: false },

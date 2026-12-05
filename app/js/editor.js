@@ -13,6 +13,7 @@ import { permissionsCsv } from './report.js';
 import { preparePhoto } from './photos.js';
 import { exactPageSize } from './pdfsize.js';
 import { WikiTree } from './wikitree.js';
+import { countryList } from './countries.js';
 
 const $ = (id) => document.getElementById(id);
 const STATUSES = ['new', 'needs changes', 'approved', 'excluded'];
@@ -125,6 +126,16 @@ function personFields(sub) {
   add(sub.ancestor, 'birthPlace', 'Birthplace');
   add(sub.ancestor, 'died', 'Died');
   add(sub.ancestor, 'deathPlace', 'Death place');
+  const flagBox = el('div', 'col-sm-6');
+  const flagTitle = el('label', 'form-label', 'Flag');
+  flagTitle.htmlFor = 'p-country';
+  const flagPick = el('select', 'form-select form-select-sm');
+  flagPick.id = 'p-country';
+  flagPick.append(new Option('No flag', ''), ...countryList().map(({ code, name }) => new Option(name, code)));
+  flagPick.value = sub.ancestor.country ?? '';
+  flagPick.addEventListener('change', () => { sub.ancestor.country = flagPick.value; changed(); });
+  flagBox.append(flagTitle, flagPick);
+  $('Person').append(flagBox);
   const note = el('div', 'col-12 form-text', `Profile type: ${sub.ancestor.profileType || 'unknown'}. Extra permission ticked: ${sub.ancestor.permission ? 'yes' : 'no'}. Terms agreed: ${sub.termsVersion ? `version ${sub.termsVersion}${sub.agreedAt ? `, on ${sub.agreedAt.slice(0, 10)}` : ''}` : 'not recorded'}.`);
   $('Person').append(note);
 }

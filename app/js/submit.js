@@ -9,6 +9,7 @@ import { blankSubmission, problems, photosToSend, CONSENTS, CREDIT_STYLES, TERMS
 import { recipeFields, makePreview, debounce } from './recipeform.js';
 import { loadDraft, saveDraft, clearDraft, remember, recall } from './draft.js';
 import { el, profileUrl } from './layout.js';
+import { countryList, countryName, countryFromPlace } from './countries.js';
 
 const $ = (id) => document.getElementById(id);
 const SENT = 'cookbook-sent';
@@ -24,13 +25,14 @@ let status = { open: false, message: '' };
 let fitProblems = [];
 let lookUpTurn = 0;
 let suggested = '';
+let suggestedCountry = '';
 let sent = recall(SENT); // { id, token, title, ancestorId, choices } for revising
 let revising = false;
 let sending = false;
 
 const preview = makePreview($('Preview'), $('Fit'));
 
-const keepDraft = debounce(() => saveDraft({ sub: { ...sub, ancestor: { relationship: sub.ancestor.relationship } }, ancestorId, choices, revising }), 400);
+const keepDraft = debounce(() => saveDraft({ sub: { ...sub, ancestor: { relationship: sub.ancestor.relationship, country: sub.ancestor.country } }, ancestorId, choices, revising }), 400);
 
 const redraw = debounce(async () => {
   const result = await preview(sub);
@@ -39,8 +41,8 @@ const redraw = debounce(async () => {
 
 function changed() {
   sub.ancestor = info
-    ? printableAncestor(info, ancestorId, { ...choices, relationship: $('Relationship').value })
-    : { ...blankSubmission(EDITION).ancestor, relationship: $('Relationship').value.trim() };
+    ? printableAncestor(info, ancestorId, { ...choices, relationship: $('Relationship').value, country: $('Country').value })
+    : { ...blankSubmission(EDITION).ancestor, relationship: $('Relationship').value.trim(), country: $('Country').value };
   keepDraft();
   redraw();
   showProblems();
@@ -102,6 +104,8 @@ function fillAll() {
   fillMember();
   $('Ancestor-id').value = ancestorId;
   $('Relationship').value = sub.ancestor.relationship ?? '';
+  $('Country').value = sub.ancestor.country ?? '';
+  if ($('Country').value !== (sub.ancestor.country ?? '')) $('Country').value = '';
   recipeFields($('Recipe'), sub, changed, 'r', { listPhotos });
   fillConsents();
 }
@@ -191,7 +195,7 @@ async function lookUp() {
   $('Ancestor-id').value = id;
   if (id !== ancestorId) {
     choices = { permission: false, include: {} };
-    if (ancestorId) $('Relationship').value = ''; // it described the other person
+    if (ancestorId) { $('Relationship').value = ''; setCountry('', ''); } // they described the other person
   }
   ancestorId = id;
   info = null;
@@ -206,10 +210,29 @@ async function lookUp() {
     info = classify(found.memberView, found.publicView);
     showAncestor();
     changed();
+    if (PRINTABLE_TYPES.includes(info.type)) suggestCountry();
     if (PRINTABLE_TYPES.includes(info.type)) await suggestRelationship(readable(found.memberView) ? found.memberView : found.publicView, turn);
   } catch (error) {
     if (turn === lookUpTurn) message(error.message || 'WikiTree could not be reached.', 'red');
   }
+}
+
+/** Choose a flag, and say where the suggestion came from (or nothing, when the member chose it themselves). */
+function setCountry(code, note) {
+  $('Country').value = code;
+  suggestedCountry = note ? code : '';
+  $('Country-help').textContent = note || 'Choose the country their family is from. We suggest one from their birthplace when we can.';
+}
+
+/** Suggest a flag from the places that will be printed (what a logged-out visitor sees), unless the member picked one. */
+function suggestCountry() {
+  const field = $('Country');
+  if (field.value && field.value !== suggestedCountry) return;
+  const fromBirth = countryFromPlace(info.open.birthPlace);
+  const code = fromBirth || countryFromPlace(info.open.deathPlace);
+  if (code) setCountry(code, `Suggested from their ${fromBirth ? 'birthplace' : 'death place'}: ${countryName(code)}. Change it if their family is from somewhere else.`);
+  else setCountry('', '');
+  changed();
 }
 
 async function suggestRelationship(target, turn) {
@@ -350,11 +373,12 @@ async function start() {
   terms.href = 'terms.html';
   $('Footer').append(maker, ' · ', help, ' · ', terms);
   for (const [value, text] of Object.entries(CREDIT_STYLES)) $('Credit').append(new Option(text, value));
+  $('Country').append(new Option('No flag', ''), ...countryList().map(({ code, name }) => new Option(name, code)));
   $('Test-code-box').hidden = location.hash !== '#test';
 
   const login = await checkLogin(wt);
   user = login.user;
-  showLogin($('Login'), user, wt, () => saveDraft({ sub: { ...sub, ancestor: { relationship: sub.ancestor.relationship } }, ancestorId, choices, revising }));
+  showLogin($('Login'), user, wt, () => saveDraft({ sub: { ...sub, ancestor: { relationship: sub.ancestor.relationship, country: sub.ancestor.country } }, ancestorId, choices, revising }));
   $('Login-prompt').hidden = Boolean(user);
   if (login.problem) {
     $('Login-prompt').prepend(el('b', '', login.problem === 'expired' ? 'Your Apps login has expired. ' : 'The login did not work. Please try again. '));
@@ -381,6 +405,7 @@ async function start() {
   $('Look-up').addEventListener('click', lookUp);
   $('Ancestor-id').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); lookUp(); } });
   $('Relationship').addEventListener('input', changed);
+  $('Country').addEventListener('change', () => { setCountry($('Country').value, ''); changed(); });
   $('Test-code').addEventListener('input', () => { showProblems(); showSent(); });
   $('Form').addEventListener('submit', send);
   $('Clear').addEventListener('click', async () => {

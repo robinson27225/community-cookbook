@@ -2,7 +2,7 @@
 
 Each WikiTree member shares one special recipe connected to an ancestor or relative. The team reviews the recipes, and the app turns them into a print-ready 6 × 9 book, two pages per recipe, for Amazon KDP.
 
-The idea is Chris Whitten's (24 November 2026). Version 0.3.2 was uploaded on 30 November 2026, with the storage script at 0.3.1. Version 0.3.3 was uploaded too (its files matched the live site on 2 December 2026). Version 0.3.4 is waiting to be uploaded.
+The idea is Chris Whitten's (24 November 2026). Version 0.3.2 was uploaded on 30 November 2026, with the storage script at 0.3.1. Version 0.3.3 was uploaded too (its files matched the live site on 2 December 2026). Versions 0.3.4 and 0.4.0 (country flags, with a new storage script) are waiting to be uploaded.
 
 ## The three parts
 
@@ -22,7 +22,7 @@ The whole contents of `app/` go to `apps/robinson27225/community-cookbook/`:
 - `css/app.css`, `css/book.css`
 - `img/`: `apple-touch-icon.png`, `icon-192.png`, `icon-32.png`, `wikitree-logo.png` (the book and cover)
 - `vendor/qrcode.js`
-- `js/`: `api.js`, `book.js`, `bookview.js`, `categories.js`, `config.js`, `cost.js`, `cover.js`, `crop.js`, `draft.js`, `editor.js`, `layout.js`, `login.js`, `people.js`, `pdfsize.js`, `photos.js`, `privacy.js`, `recipe.js`, `recipeform.js`, `report.js`, `submit.js`, `wikitree.js`
+- `js/`: `api.js`, `book.js`, `bookview.js`, `categories.js`, `config.js`, `cost.js`, `countries.js`, `flags.js`, `cover.js`, `crop.js`, `draft.js`, `editor.js`, `layout.js`, `login.js`, `people.js`, `pdfsize.js`, `photos.js`, `privacy.js`, `recipe.js`, `recipeform.js`, `report.js`, `submit.js`, `wikitree.js`
 
 Nothing else is uploaded. `apps-script/Code.gs` is pasted into Google Apps Script instead.
 
@@ -55,6 +55,13 @@ Each recipe takes up to two photos, one per page.
 - **Rights:** a profile or linked photo is not necessarily free to use. The member must name an owner, editors see a "check permission" flag, and the permissions list records the address.
 - **Cropping:** done in the browser. Only the cropped picture is sent. The uncropped original stays in the member's browser until sending, so after that a crop can only be tightened.
 - **Place and size:** six places. Automatic size is the largest that fits, up to 60% beside the words, or wider for a middle photo or a bottom photo with the words above it.
+
+## Country flags
+
+- **Where:** the story page shows a round flag with the country's name under it, left of the relative's name.
+- **Choice:** the submit page suggests a flag from the printable birthplace, or the death place if there is no birthplace. Only places a logged-out visitor can see are used, so a private place never gives a hint. The member can pick any country, or none.
+- **Stored:** a two-letter code (such as `ie`, or `gb-sct` for Scotland) in the recipe's `ancestor.country`. The storage script checks the code and drops it for a relative who is not shown to have died.
+- **Deploy order:** the old storage script silently drops the flag, so deploy `Code.gs` 0.4.0 before uploading the app.
 
 ## Settings
 
@@ -103,6 +110,7 @@ Not confirmed yet:
 
 - Idea: Chris Whitten.
 - Chapter suggestions adapted from Recipe Roots. Login follows the WikiTree Tree Apps (`LoginManager`) and Name Cloud.
+- Country flags: [circle-flags](https://github.com/HatScripts/circle-flags) by HatScripts, MIT licence. Rebuild `app/js/flags.js` with `node tools/build-flags.mjs <the package's flags folder>`.
 - QR codes: [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase, MIT licence.
 - Roboto, served by Fontsource through jsDelivr. Bootstrap 5.3.
 - Built by Azure Robinson (Robinson-27225) with Claude Code.

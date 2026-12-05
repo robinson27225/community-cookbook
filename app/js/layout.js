@@ -1,5 +1,6 @@
 // The two printed pages for one recipe. The preview on screen and the printed book use exactly this.
 import { chapterOf, creditName, placeOf, sizeOf, withoutBullet, isHeading, MIN_PHOTO_SIZE } from './recipe.js';
+import { isFlagCode, countryName, flagUri } from './countries.js';
 
 export const BODY_SIZES = [10.5, 10, 9.5]; // points: text steps down a little before it counts as too long
 const COMFORTABLE_PHOTO = 40; // percent: an automatic photo stays at least this wide if smaller text will allow it
@@ -91,6 +92,14 @@ export function storyPage(sub, { number = 0, side = 'left' } = {}) {
   if (a.name && relation) text.append(el('p', 'who-relation', relation));
   for (const line of [fact('Born', a.born, a.birthPlace), fact('Died', a.died, a.deathPlace)]) if (line) text.append(line);
   who.append(text);
+  if (isFlagCode(a.country)) {
+    const flag = el('figure', 'country-flag');
+    const picture = el('img');
+    picture.src = flagUri(a.country);
+    picture.alt = `Flag of ${countryName(a.country)}`;
+    flag.append(picture, el('figcaption', '', countryName(a.country)));
+    who.prepend(flag);
+  }
   if (a.wtId) {
     const code = el('figure', 'qr');
     code.append(qrSvg(profileUrl(a.wtId)), el('figcaption', '', a.wtId));

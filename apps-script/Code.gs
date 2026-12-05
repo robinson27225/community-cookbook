@@ -16,7 +16,7 @@ var STATUSES = ['new', 'needs changes', 'approved', 'excluded'];
 var MAX_REQUEST = 14000000;
 var MAX_PHOTO_BYTES = 5000000;
 var PHOTO_PLACES = ['top-left', 'top-right', 'top', 'bottom-left', 'bottom-right', 'bottom'];
-var SCRIPT_VERSION = '0.3.1';
+var SCRIPT_VERSION = '0.4.0';
 var TERMS_VERSION = '2026-11-30.2'; // must match app/js/recipe.js; change both with app/terms.html
 var PRINTABLE_TYPES = ['public', 'limited']; // relatives who have died: the only ones that can go in the book
 
@@ -136,10 +136,11 @@ function clean_(input) {
     birthPlace: text_(a.birthPlace, 200),
     died: text_(a.died, 40),
     deathPlace: text_(a.deathPlace, 200),
+    country: /^[a-z]{2}(-[a-z]{3})?$/.test(a.country) ? String(a.country) : '',
   };
   if (PRINTABLE_TYPES.indexOf(type) < 0) {
     ancestor.permission = false;
-    ['wtId', 'name', 'surname', 'born', 'birthPlace', 'died', 'deathPlace'].forEach(function (key) { ancestor[key] = ''; });
+    ['wtId', 'name', 'surname', 'born', 'birthPlace', 'died', 'deathPlace', 'country'].forEach(function (key) { ancestor[key] = ''; });
   }
   return {
     edition: Number(s.edition) || 0,

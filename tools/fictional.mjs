@@ -13,6 +13,7 @@ const DISHES = [
 ];
 const NAMES = ['Nora', 'Hannah', 'Greta', 'Cornelius', 'Ada', 'Mathilde', 'Josef', 'Lucia', 'Ephraim', 'Brigid'];
 const SURNAMES = ['Madeup', 'Invented', 'Sample', 'Placeholder', 'Example', 'Fictive', 'Notreal', 'Pretend', 'Imagined'];
+const COUNTRIES = ['ie', 'us', 'us', 'de', 'us', 'dk']; // the flag for each of the places below, in order
 const PLACES = ['County Clare, Ireland', 'Boston, Suffolk, Massachusetts, United States', 'Exampletown, Ohio, United States', 'Bremen, Germany', 'Sampleville, New Mexico, United States', 'Aarhus, Denmark'];
 const PHOTO_SPOTS = ['top-right', 'top-left', 'bottom-right', 'bottom-left', 'top', 'bottom', 'top-right'];
 const STORY = 'This was made every Saturday in a covered pot, and the first serving was always for whoever had walked the farthest. Nobody wrote it down for years, so the amounts here are the ones the family agrees on after much friendly argument at the table.';
@@ -34,8 +35,8 @@ export function fictional(count, { photo = '', tall = '' } = {}) {
         edition: 2027,
         contributor: { wtId: `Demo-Cook-${i + 1}`, name: `${NAMES[(i + 3) % NAMES.length]} ${SURNAMES[(i + 5) % SURNAMES.length]}`, credit: 'full', loggedInAs: `Demo-Cook-${i + 1}` },
         ancestor: unnamed
-          ? { profileType: 'limited', relationship: 'grandmother', permission: false, wtId: '', name: '', surname: '', born: '', birthPlace: '', died: '', deathPlace: '' }
-          : { profileType: 'public', relationship: 'great-grandmother', permission: false, wtId: `${surname}-${i + 100}`, name: `${first} ${surname}`, surname, born: `14 November ${1860 + (i % 60)}`, birthPlace: PLACES[i % PLACES.length], died: String(1930 + (i % 60)), deathPlace: PLACES[(i + 1) % PLACES.length] },
+          ? { profileType: 'limited', relationship: 'grandmother', permission: false, wtId: '', name: '', surname: '', born: '', birthPlace: '', died: '', deathPlace: '', country: 'ie' }
+          : { profileType: 'public', relationship: 'great-grandmother', permission: false, wtId: `${surname}-${i + 100}`, name: `${first} ${surname}`, surname, born: `14 November ${1860 + (i % 60)}`, birthPlace: PLACES[i % PLACES.length], died: String(1930 + (i % 60)), deathPlace: PLACES[(i + 1) % PLACES.length], country: COUNTRIES[i % COUNTRIES.length] },
         recipe: { title, category: '', story: Array(1 + (i % 3)).fill(STORY).join('\n'), yield: i % 2 ? 'serves 6' : '', ingredients, directions, source: i % 4 ? '' : 'Handwritten card kept by the family.' },
         // Photos take every place in turn, wide and tall, mostly sized automatically.
         photos: photo && i % 3 !== 2 ? [{ slot: i % 3 ? 'dish' : 'story', caption: 'A sample picture', credit: 'Sample', place: PHOTO_SPOTS[i % PHOTO_SPOTS.length], size: i % 5 === 3 ? 40 : 0,

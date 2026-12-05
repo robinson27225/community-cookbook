@@ -5,6 +5,7 @@
 // what is printed starts from what a logged-out visitor sees. Only the printable details built here are ever sent
 // to the team's Drive folder.
 import { displayName, formatDate, birthYear } from './people.js';
+import { isFlagCode } from './countries.js';
 
 export const FACTS = ['name', 'born', 'birthPlace', 'died', 'deathPlace'];
 export const FACT_LABELS = { name: 'Name', born: 'Birth date', birthPlace: 'Birthplace', died: 'Death date', deathPlace: 'Death place' };
@@ -72,11 +73,12 @@ export function classify(memberView, publicView, nowYear = new Date().getFullYea
   };
 }
 
-const empty = () => ({ wtId: '', name: '', surname: '', born: '', birthPlace: '', died: '', deathPlace: '' });
+const empty = () => ({ wtId: '', name: '', surname: '', born: '', birthPlace: '', died: '', deathPlace: '', country: '' });
 
 /**
  * The details that will be printed (and the only ones sent).
- * choices: { permission, include: {born: true, ...} } for private details of a person who has died.
+ * choices: { permission, include: {born: true, ...}, country } for private details of a person who has died.
+ * The flag is the member's own pick, so it prints for any relative who can be in the book.
  * A living person, or one not shown to have died, yields no details at all.
  */
 export function printableAncestor(info, wtId, choices = {}) {
@@ -95,5 +97,6 @@ export function printableAncestor(info, wtId, choices = {}) {
     if (info.publicReadable || permission) out.wtId = wtId;
   }
   if (out.name && info.surname && out.name.includes(info.surname)) out.surname = info.surname;
+  if (info.type === 'public' || info.type === 'limited') out.country = isFlagCode(choices.country) ? choices.country : '';
   return out;
 }

@@ -14,6 +14,8 @@ import { photosToSend, placeOf, sizeOf, withoutBullet, isHeading } from '../app/
 import { photoLink, fullPhotoPath, cropPixels, downloadPhoto } from '../app/js/photos.js';
 import { adjustCrop } from '../app/js/crop.js';
 import { WikiTree } from '../app/js/wikitree.js';
+import { countryFromPlace, countryName, countryList, flagUri, isFlagCode } from '../app/js/countries.js';
+import { FLAGS } from '../app/js/flags.js';
 import { PEOPLE, view, answer } from '../tools/mock-wikitree.mjs';
 import { fictional } from '../tools/fictional.mjs';
 
@@ -112,7 +114,7 @@ test('a living relative is never printed, whatever is ticked', () => {
   const info = look('Demo-Living-2', 'Demo-Member-1');
   assert.equal(info.type, 'living');
   const out = printableAncestor(info, 'Demo-Living-2', { relationship: 'mother', permission: true, name: 'Marian', include: { born: true } });
-  assert.deepEqual(out, { profileType: 'living', relationship: 'mother', permission: false, wtId: '', name: '', surname: '', born: '', birthPlace: '', died: '', deathPlace: '' });
+  assert.deepEqual(out, { profileType: 'living', relationship: 'mother', permission: false, wtId: '', name: '', surname: '', born: '', birthPlace: '', died: '', deathPlace: '', country: '' });
   const sub = structuredClone(fictional(1)[0].submission);
   sub.ancestor = out;
   assert.ok(problems(sub).some((p) => /who has died/.test(p)));
@@ -405,4 +407,40 @@ test('the terms page, the app, and the storage script name the same terms', asyn
   const shown = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${TERMS_VERSION.slice(0, 10)}T12:00:00Z`));
   assert.ok(page.includes(`Version of ${shown}`));
   assert.ok(CONSENTS.terms.includes(shown));
+});
+
+test('a flag comes from the last words of a place, with England, Scotland, Wales, and Northern Ireland kept apart', () => {
+  assert.equal(countryFromPlace('County Clare, Ireland'), 'ie');
+  assert.equal(countryFromPlace('Boston, Suffolk, Massachusetts, United States'), 'us');
+  assert.equal(countryFromPlace('Newark, New Jersey, USA'), 'us');
+  assert.equal(countryFromPlace('Kirkwall, Orkney, Scotland, United Kingdom'), 'gb-sct');
+  assert.equal(countryFromPlace('Belfast, County Antrim, Northern Ireland'), 'gb-nir');
+  assert.equal(countryFromPlace('Santa Fe, New Mexico, United States'), 'us'); // not Mexico
+  assert.equal(countryFromPlace('Atlanta, Georgia, United States'), 'us'); // not Georgia the country
+  assert.equal(countryFromPlace('Tbilisi, Georgia'), 'ge');
+  assert.equal(countryFromPlace('Abidjan, Côte d’Ivoire'), 'ci');
+  assert.equal(countryFromPlace('Somewhere, Ohio'), '');
+  assert.equal(countryFromPlace(''), '');
+  assert.equal(countryName('gb-eng'), 'England');
+  assert.equal(countryName('us'), 'United States');
+  assert.equal(countryName('nope'), '');
+  assert.ok(countryList().length > 250 && countryList().every((c) => c.name && isFlagCode(c.code)));
+});
+
+test('every flag is a small safe picture', () => {
+  for (const [code, svg] of Object.entries(FLAGS)) {
+    assert.match(svg, /^<svg [^>]*viewBox="0 0 512 512"/, code);
+    assert.doesNotMatch(svg, /<script|<image|<foreignObject|href=|on\w+=/i, code);
+    assert.ok(svg.length < 5000, code);
+  }
+  assert.match(flagUri('ie'), /^data:image\/svg\+xml/);
+  assert.equal(flagUri('<script>'), '');
+});
+
+test('the flag is the member’s own pick and prints only for a relative who can be in the book', () => {
+  const pub = printableAncestor(look('Demo-Public-4', ''), 'Demo-Public-4', { relationship: 'great-grandmother', country: 'ie' });
+  assert.equal(pub.country, 'ie');
+  assert.equal(printableAncestor(look('Demo-Public-4', ''), 'Demo-Public-4', { relationship: 'x', country: '<b>' }).country, '');
+  assert.equal(printableAncestor(look('Demo-Private-3', ''), 'Demo-Private-3', { relationship: 'grandmother', country: 'us' }).country, 'us');
+  assert.equal(printableAncestor(look('Demo-Living-2', 'Demo-Member-1'), 'Demo-Living-2', { relationship: 'mother', country: 'us' }).country, '');
 });

@@ -39,6 +39,9 @@
 .page .who-name { font-size: 12pt; font-weight: 700; color: #25422d; }
 .page .who-relation { font-style: italic; }
 .page .who-fact { font-size: 9pt; }
+.page .country-flag { flex: 0 0 0.7in; margin: 0; text-align: center; }
+.page .country-flag img { display: block; width: 0.46in; height: 0.46in; margin: 0 auto 0.02in; }
+.page .country-flag figcaption { font-size: 6.5pt; line-height: 1.15; overflow-wrap: anywhere; }
 .page .qr { flex: 0 0 0.85in; text-align: center; }
 .page .qr svg { display: block; width: 0.75in; height: 0.75in; margin: 0 auto; }
 .page .qr figcaption { font-size: 6.5pt; overflow-wrap: anywhere; }

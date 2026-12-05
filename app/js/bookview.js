@@ -56,6 +56,7 @@ export function renderPage(p, settings) {
         `${s.title}, ${EDITION} edition`,
         `Published by ${publisher}`,
         'Contributors keep their ownership rights in what they send. Photographs are used with the copyright owner’s permission, or are in the public domain. No contributed work may be copied for sale without its owner’s permission.',
+        'Country flags are from circle-flags by HatScripts, used under the MIT license.',
         'The recipes have not been tested by the publisher. Readers prepare them at their own risk and should follow current food safety advice.',
       ], 0);
     case 'welcome':

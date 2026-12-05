@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0 (5 December 2026)
+
+App and storage script, deployed together (script first). `Code.gs` moves to 0.4.0.
+
+- New: a country flag beside the relative's name on the story page, with the country's name under it. Requested by a member.
+- The submit page has a "Flag to print beside their name" choice. It suggests one from the printable birthplace (or death place) and the member can change it or choose no flag.
+- England, Scotland, Wales, and Northern Ireland have their own flags. Other places are matched by country name, so "Santa Fe, New Mexico, United States" gives the United States, not Mexico.
+- Editors can change the flag on the editors' page.
+- The storage script keeps the flag choice (a two-letter code, checked) and drops it for any relative who can't be in the book.
+- The flags are round country flags from circle-flags by HatScripts (MIT license), built into one file, `js/flags.js`, by `tools/build-flags.mjs`. The book's rights page credits them.
+- Recipes sent before this have no flag. Editors or members can add one.
+
 ## 0.3.4 (2 December 2026)
 
 App only. `Code.gs` is unchanged and stays at 0.3.1.
