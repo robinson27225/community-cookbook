@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { formatDate, displayName, ancestorLabel, siblingLabel, relationshipFor, cleanWikiTreeId, isWikiTreeId } from '../app/js/people.js';
 import { classify, printableAncestor, isLiving } from '../app/js/privacy.js';
 import { checkLogin, startLogin, cleanAddress, COOKIE_NAME } from '../app/js/login.js';
-import { blankSubmission, problems, flags, creditName, lines, pastCap, CONSENTS, TERMS_VERSION, RECIPE_CAP } from '../app/js/recipe.js';
+import { blankSubmission, problems, flags, creditName, lines, pastCap, progress, CONSENTS, TERMS_VERSION, RECIPE_CAP } from '../app/js/recipe.js';
 import { printCost, minimumPrice, royalty } from '../app/js/cost.js';
 import { coverSize } from '../app/js/cover.js';
 import { planBook, placeKey, ancestorKey, CONTENTS_ROWS, INDEX_ROWS } from '../app/js/book.js';
@@ -443,4 +443,10 @@ test('the flag is the member’s own pick and prints only for a relative who can
   assert.equal(printableAncestor(look('Demo-Public-4', ''), 'Demo-Public-4', { relationship: 'x', country: '<b>' }).country, '');
   assert.equal(printableAncestor(look('Demo-Private-3', ''), 'Demo-Private-3', { relationship: 'grandmother', country: 'us' }).country, 'us');
   assert.equal(printableAncestor(look('Demo-Living-2', 'Demo-Member-1'), 'Demo-Living-2', { relationship: 'mother', country: 'us' }).country, '');
+});
+
+test('the progress bar counts toward the goal and never overfills', () => {
+  assert.deepEqual(progress(0), { text: `0 of ${RECIPE_CAP} recipes so far: ${RECIPE_CAP} to go!`, percent: 0 });
+  assert.deepEqual(progress(37, 100), { text: '37 of 100 recipes so far: 63 to go!', percent: 37 });
+  assert.deepEqual(progress(104, 100), { text: 'We reached our goal of 100! 104 recipes so far.', percent: 100 });
 });

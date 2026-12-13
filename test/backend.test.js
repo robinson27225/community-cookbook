@@ -16,7 +16,7 @@ const send = (backend, submission, more = {}) => backend.post({ action: 'submit'
 
 test('open and closed follow the dates, and the team code can test while closed', () => {
   const early = loadBackend({ today: '2026-12-01' });
-  assert.deepEqual(early.get(), { ok: true, open: false, early: true, opens: '2026-12-07', closes: '2027-01-10', version: '0.4.0' });
+  assert.deepEqual(early.get(), { ok: true, open: false, early: true, opens: '2026-12-07', closes: '2027-01-10', version: '0.5.0', received: 0 });
   assert.equal(send(early, recipe()).code, 'closed');
   assert.equal(send(early, recipe(), { code: 'wrong' }).code, 'closed');
   assert.ok(send(early, recipe(), { code: CODE }).ok);
@@ -52,6 +52,19 @@ test('one recipe per member, until it is excluded', () => {
   assert.ok(backend.post({ action: 'save', code: CODE, id: first.id, version: 1, status: 'excluded', notes: '' }).ok);
   assert.ok(send(backend, recipe()).ok);
   assert.equal(send(backend, recipe(), { id: first.id, token: first.token }).code, 'excluded');
+});
+
+test('the public count leaves out excluded recipes and gives away nothing else', () => {
+  const backend = loadBackend();
+  const first = send(backend, recipe(0));
+  send(backend, recipe(1));
+  assert.equal(backend.get().received, 2);
+  const save = (status) => assert.ok(backend.post({ action: 'save', code: CODE, id: first.id, version: 1, status, notes: '' }).ok);
+  save('excluded');
+  assert.equal(backend.get().received, 1);
+  save('needs changes');
+  assert.equal(backend.post({ action: 'status' }).received, 2);
+  assert.deepEqual(Object.keys(backend.get()).sort(), ['closes', 'early', 'ok', 'open', 'opens', 'received', 'version']);
 });
 
 test('the chosen flag is stored for a relative who can be in the book, and cleaned or dropped otherwise', () => {

@@ -26,6 +26,10 @@
   <main class="container-fluid py-3">
     <p class="lead">Share one special recipe connected to someone in your family. You can watch your two pages take shape as you type.</p>
     <div id="Status" class="banner gold" role="status">Checking whether recipes are being accepted…</div>
+    <div id="Progress" class="goal" hidden>
+      <div class="goal-text" id="Progress-text"></div>
+      <div class="progress" id="Progress-meter" role="progressbar" aria-labelledby="Progress-text" aria-valuemin="0"><div class="progress-bar" id="Progress-bar"></div></div>
+    </div>
     <div id="Login-prompt" class="banner gold" hidden>You are logged out. Use the <b>Apps</b> button at the top to log in, so that private profiles you are allowed to see are included. Public profiles work without logging in.</div>
     <div id="Sent" class="banner green" hidden></div>
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0 (13 December 2026)
+
+App and storage script. `Code.gs` moves to 0.5.0.
+
+- New: a progress bar on the submit page showing how many recipes are in, out of 100.
+- Every recipe counts except those the editors have marked excluded.
+- The storage script's public status now includes that number, and nothing else about the recipes.
+- With an older storage script the bar simply stays hidden.
+
 ## 0.4.0 (5 December 2026)
 
 App and storage script, deployed together (script first). `Code.gs` moves to 0.4.0.

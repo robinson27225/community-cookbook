@@ -125,6 +125,13 @@ export function flags(sub, { ancestorCounts, overCap } = {}) {
   return out;
 }
 
+/** What the progress bar says, and how full it is. */
+export function progress(received, goal = RECIPE_CAP) {
+  const left = goal - received;
+  const text = left > 0 ? `${received} of ${goal} recipes so far: ${left} to go!` : `We reached our goal of ${goal}! ${received} recipes so far.`;
+  return { text, percent: Math.min(100, Math.round((received / goal) * 100)) };
+}
+
 /** The IDs of recipes beyond the planned size of the edition, counting oldest first and skipping excluded ones. */
 export function pastCap(rows, cap = RECIPE_CAP) {
   const counted = rows.filter((r) => r.status !== 'excluded').sort((a, b) => a.created.localeCompare(b.created));

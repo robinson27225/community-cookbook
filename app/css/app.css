@@ -19,6 +19,10 @@ a:visited { color: #800080; }
 .banner.green { background: #eeffee; border-color: var(--wt-green); }
 .banner.gold { background: #ffee99; border-color: var(--wt-gold); }
 .banner.red { background: #ffeeee; border-color: #cc0000; }
+/* How many recipes are in, out of the goal. */
+.goal { margin-bottom: 1rem; padding: 0.6rem 0.9rem; background: #fff; border: 1px solid #dedecb; border-radius: 8px; }
+.goal-text { margin-bottom: 0.35rem; font-weight: 500; color: var(--wt-dark); }
+.goal .progress { height: 1.1rem; --bs-progress-bg: #e4e4d8; --bs-progress-bar-bg: var(--wt-green); }
 /* Tick boxes: Bootstrap's pale grey outline is hard to see when empty, so draw a bold dark one, a little larger. */
 .form-check { padding-left: 2.25em; }
 .form-check .form-check-input { width: 1.5em; height: 1.5em; margin-top: 0.05em; margin-left: -2.25em; border: 2px solid var(--wt-dark); background-color: #fff; cursor: pointer; }

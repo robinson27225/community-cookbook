@@ -2,7 +2,7 @@
 
 Each WikiTree member shares one special recipe connected to an ancestor or relative. The team reviews the recipes, and the app turns them into a print-ready 6 × 9 book, two pages per recipe, for Amazon KDP.
 
-The idea is Chris Whitten's (24 November 2026). Version 0.3.2 was uploaded on 30 November 2026, with the storage script at 0.3.1. Version 0.3.3 was uploaded too (its files matched the live site on 2 December 2026). Versions 0.3.4 and 0.4.0 (country flags, with a new storage script) are waiting to be uploaded.
+The idea is Chris Whitten's (24 November 2026). Version 0.3.2 was uploaded on 30 November 2026, with the storage script at 0.3.1. Version 0.3.3 was uploaded too (its files matched the live site on 2 December 2026). Version 0.4.0 (country flags) is live. Version 0.5.0 (progress bar toward 100 recipes, with a new storage script) was uploaded on 13 December 2026 (files and script checked against the live site).
 
 ## The three parts
 
@@ -43,6 +43,7 @@ Nothing else is uploaded. `apps-script/Code.gs` is pasted into Google Apps Scrip
 - Only the printable details are sent. The storage script refuses other profile types and empties their details on editor saves.
 - The app can't read names in free text or faces in photos. Members tick a box, and editors check before approving.
 - The storage script trusts the profile type the page sends. It can't ask WikiTree as the member.
+- The progress bar is public: the storage script gives out only the number of recipes that are not excluded.
 - No email addresses are collected. Photos are redrawn in the browser, which removes location data.
 - The storage script cannot prove who is logged in. It records "logged in as", and editors check anything unusual.
 - The editor code is the only lock on the editors' page. Share it privately and change it in Script properties if it leaks. Everyone who can open the Drive folder can also read the submissions.

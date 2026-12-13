@@ -5,7 +5,7 @@ import { checkLogin, showLogin } from './login.js';
 import { Backend } from './api.js';
 import { cleanWikiTreeId, isWikiTreeId, relationshipFor, displayName } from './people.js';
 import { classify, printableAncestor, readable, FACTS, FACT_LABELS, PRINTABLE_TYPES } from './privacy.js';
-import { blankSubmission, problems, photosToSend, CONSENTS, CREDIT_STYLES, TERMS_VERSION, RECIPE_CAP } from './recipe.js';
+import { blankSubmission, problems, photosToSend, CONSENTS, CREDIT_STYLES, TERMS_VERSION, RECIPE_CAP, progress } from './recipe.js';
 import { recipeFields, makePreview, debounce } from './recipeform.js';
 import { loadDraft, saveDraft, clearDraft, remember, recall } from './draft.js';
 import { el, profileUrl } from './layout.js';
@@ -280,6 +280,7 @@ async function send(event) {
     result.textContent = '';
     resetForm();
     showSent('Thank you! Your recipe has been sent.');
+    readStatus(); // count this one on the progress bar
     window.scrollTo({ top: 0, behavior: 'smooth' });
   } catch (error) {
     result.className = 'mt-2 banner red';
@@ -338,6 +339,17 @@ function resetForm() {
   redraw();
 }
 
+function showProgress(received) {
+  const box = $('Progress');
+  box.hidden = !Number.isInteger(received);
+  if (box.hidden) return;
+  const { text, percent } = progress(received);
+  $('Progress-text').textContent = text;
+  $('Progress-bar').style.width = `${percent}%`;
+  $('Progress-meter').setAttribute('aria-valuemax', String(RECIPE_CAP));
+  $('Progress-meter').setAttribute('aria-valuenow', String(Math.min(received, RECIPE_CAP)));
+}
+
 async function readStatus() {
   const banner = $('Status');
   try {
@@ -349,6 +361,7 @@ async function readStatus() {
         ? `Recipes open on ${niceDate(answer.opens)}. You can prepare yours now: it is kept in this browser.`
         : `Recipes for the ${EDITION} edition closed on ${niceDate(answer.closes)}.`;
     status = { open, message: open ? '' : text };
+    showProgress(answer.received);
     banner.className = `banner ${open ? 'green' : 'gold'}`;
     banner.textContent = text;
   } catch (error) {

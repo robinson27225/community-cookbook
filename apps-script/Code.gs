@@ -16,7 +16,7 @@ var STATUSES = ['new', 'needs changes', 'approved', 'excluded'];
 var MAX_REQUEST = 14000000;
 var MAX_PHOTO_BYTES = 5000000;
 var PHOTO_PLACES = ['top-left', 'top-right', 'top', 'bottom-left', 'bottom-right', 'bottom'];
-var SCRIPT_VERSION = '0.4.0';
+var SCRIPT_VERSION = '0.5.0';
 var TERMS_VERSION = '2026-11-30.2'; // must match app/js/recipe.js; change both with app/terms.html
 var PRINTABLE_TYPES = ['public', 'limited']; // relatives who have died: the only ones that can go in the book
 
@@ -40,7 +40,7 @@ function setup() {
 }
 
 function doGet() {
-  return reply_(status_());
+  return reply_(publicStatus_());
 }
 
 function doPost(e) {
@@ -50,7 +50,7 @@ function doPost(e) {
     if (text.length > MAX_REQUEST) fail_('That is too much to send at once. Use smaller photos.', 'too-big');
     var body = JSON.parse(text);
     var actions = {
-      status: status_,
+      status: publicStatus_,
       submit: submit_,
       mine: mine_,
       list: editor_(list_),
@@ -90,6 +90,17 @@ function status_() {
   var opens = prop_('OPENS');
   var closes = prop_('CLOSES');
   return { ok: true, open: today >= opens && today <= closes, early: today < opens, opens: opens, closes: closes, version: SCRIPT_VERSION };
+}
+
+/** The status plus how many recipes count toward the goal: all but the excluded ones. Only the number is given out. */
+function publicStatus_() {
+  var status = status_();
+  try {
+    status.received = rows_().filter(function (r) { return r.id && r.status !== 'excluded'; }).length;
+  } catch (error) {
+    console.error(error); // the page works without the progress bar
+  }
+  return status;
 }
 
 function isEditor_(code) {
