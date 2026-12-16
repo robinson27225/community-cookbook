@@ -356,10 +356,10 @@ async function readStatus() {
     const answer = await backend.call('status');
     const open = answer.open;
     const text = open
-      ? `Recipes are open until ${niceDate(answer.closes)} (end of day, ET). One recipe for each member, and the first edition is planned for ${RECIPE_CAP}.`
+      ? `Recipes are open until ${niceDate(answer.closes)} at 5 PM ET. One recipe for each member, and the first edition is planned for ${RECIPE_CAP}.`
       : answer.early
         ? `Recipes open on ${niceDate(answer.opens)}. You can prepare yours now: it is kept in this browser.`
-        : `Recipes for the ${EDITION} edition closed on ${niceDate(answer.closes)}.`;
+        : `Recipes for the ${EDITION} edition closed on ${niceDate(answer.closes)} at 5 PM ET.`;
     status = { open, message: open ? '' : text };
     showProgress(answer.received);
     banner.className = `banner ${open ? 'green' : 'gold'}`;

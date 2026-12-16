@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1 (15 December 2026)
+
+App and storage script. `Code.gs` moves to 0.5.1.
+
+- Recipes close at 5 PM ET on the closing date, matching the G2G post and the help page. Before, they closed at the end of that day.
+- The submit page says "at 5 PM ET".
+
 ## 0.5.0 (13 December 2026)
 
 App and storage script. `Code.gs` moves to 0.5.0.

@@ -1,6 +1,6 @@
 {
   "name": "wikitree-cookbook",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "description": "WikiTree members share one family recipe each; the app turns them into a print-ready book.",
   "type": "module",

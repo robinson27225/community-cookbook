@@ -11,12 +11,13 @@
 var FOLDER_ID = '1VJ7oTwLepaoCOWBCIdNo5gm9kRuqQY4z'; // the team folder "community-cookbook"
 var SHEET_NAME = 'Cookbook submissions';
 var TIME_ZONE = 'America/New_York';
+var CLOSING_TIME = '17:00'; // Eastern, on the CLOSES date; the submit page says "5 PM ET" (app/js/submit.js)
 var COLUMNS = ['id', 'created', 'updated', 'status', 'contributorId', 'title', 'category', 'version', 'fileId', 'folderId', 'tokenHash', 'notes', 'data'];
 var STATUSES = ['new', 'needs changes', 'approved', 'excluded'];
 var MAX_REQUEST = 14000000;
 var MAX_PHOTO_BYTES = 5000000;
 var PHOTO_PLACES = ['top-left', 'top-right', 'top', 'bottom-left', 'bottom-right', 'bottom'];
-var SCRIPT_VERSION = '0.5.0';
+var SCRIPT_VERSION = '0.5.1';
 var TERMS_VERSION = '2026-11-30.2'; // must match app/js/recipe.js; change both with app/terms.html
 var PRINTABLE_TYPES = ['public', 'limited']; // relatives who have died: the only ones that can go in the book
 
@@ -36,7 +37,7 @@ function setup() {
   if (!props.getProperty('CLOSES')) props.setProperty('CLOSES', '2027-01-10');
   if (!props.getProperty('EDITOR_CODE')) props.setProperty('EDITOR_CODE', Utilities.getUuid().replace(/-/g, '').slice(0, 16));
   Logger.log('Editor code (keep it private): ' + props.getProperty('EDITOR_CODE'));
-  Logger.log('Recipes open ' + props.getProperty('OPENS') + ' to ' + props.getProperty('CLOSES') + ' (Eastern). Change OPENS and CLOSES under Project Settings > Script properties.');
+  Logger.log('Recipes open ' + props.getProperty('OPENS') + ' to ' + props.getProperty('CLOSES') + ' at ' + CLOSING_TIME + ' (Eastern). Change OPENS and CLOSES under Project Settings > Script properties.');
 }
 
 function doGet() {
@@ -86,10 +87,11 @@ function prop_(name) {
 }
 
 function status_() {
-  var today = Utilities.formatDate(new Date(), TIME_ZONE, 'yyyy-MM-dd');
+  var now = Utilities.formatDate(new Date(), TIME_ZONE, 'yyyy-MM-dd HH:mm');
+  var today = now.slice(0, 10);
   var opens = prop_('OPENS');
   var closes = prop_('CLOSES');
-  return { ok: true, open: today >= opens && today <= closes, early: today < opens, opens: opens, closes: closes, version: SCRIPT_VERSION };
+  return { ok: true, open: today >= opens && now < closes + ' ' + CLOSING_TIME, early: today < opens, opens: opens, closes: closes, version: SCRIPT_VERSION };
 }
 
 /** The status plus how many recipes count toward the goal: all but the excluded ones. Only the number is given out. */

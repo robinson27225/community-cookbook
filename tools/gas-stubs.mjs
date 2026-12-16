@@ -60,7 +60,7 @@ export function loadBackend({ today = '2026-12-10', opens = '2026-12-07', closes
     Utilities: {
       getUuid: () => randomUUID(),
       sleep: () => { state.sleeps += 1; },
-      formatDate: () => state.today,
+      formatDate: () => (state.today.length > 10 ? state.today : `${state.today} 12:00`), // 'yyyy-MM-dd HH:mm'; noon unless the test gives a time
       base64Decode: (text) => [...Buffer.from(text, 'base64')].map((b) => (b > 127 ? b - 256 : b)),
       base64Encode: (bytes) => Buffer.from(bytes.map((b) => b & 255)).toString('base64'),
       computeDigest: (_, text) => [...createHash('sha256').update(text).digest()],

@@ -16,11 +16,16 @@ const send = (backend, submission, more = {}) => backend.post({ action: 'submit'
 
 test('open and closed follow the dates, and the team code can test while closed', () => {
   const early = loadBackend({ today: '2026-12-01' });
-  assert.deepEqual(early.get(), { ok: true, open: false, early: true, opens: '2026-12-07', closes: '2027-01-10', version: '0.5.0', received: 0 });
+  assert.deepEqual(early.get(), { ok: true, open: false, early: true, opens: '2026-12-07', closes: '2027-01-10', version: '0.5.1', received: 0 });
   assert.equal(send(early, recipe()).code, 'closed');
   assert.equal(send(early, recipe(), { code: 'wrong' }).code, 'closed');
   assert.ok(send(early, recipe(), { code: CODE }).ok);
   assert.ok(loadBackend({ today: '2027-01-10' }).get().open);
+  assert.ok(send(loadBackend({ today: '2027-01-10 16:59' }), recipe()).ok);
+  const closing = loadBackend({ today: '2027-01-10 17:00' });
+  assert.equal(closing.get().open, false);
+  assert.equal(closing.get().early, false);
+  assert.equal(send(closing, recipe()).code, 'closed');
   assert.equal(send(loadBackend({ today: '2027-01-11' }), recipe()).code, 'closed');
 });
 

@@ -2,7 +2,7 @@
 
 Each WikiTree member shares one special recipe connected to an ancestor or relative. The team reviews the recipes, and the app turns them into a print-ready 6 × 9 book, two pages per recipe, for Amazon KDP.
 
-The idea is Chris Whitten's (24 November 2026). Version 0.3.2 was uploaded on 30 November 2026, with the storage script at 0.3.1. Version 0.3.3 was uploaded too (its files matched the live site on 2 December 2026). Version 0.4.0 (country flags) is live. Version 0.5.0 (progress bar toward 100 recipes, with a new storage script) was uploaded on 13 December 2026 (files and script checked against the live site).
+The idea is Chris Whitten's (24 November 2026). Version 0.3.2 was uploaded on 30 November 2026, with the storage script at 0.3.1. Version 0.3.3 was uploaded too (its files matched the live site on 2 December 2026). Version 0.4.0 (country flags) is live. Version 0.5.0 (progress bar toward 100 recipes, with a new storage script) was uploaded on 13 December 2026 (files and script checked against the live site). Version 0.5.1 (recipes close at 5 PM ET, with a new storage script) was uploaded on 15 December 2026 (files and script checked against the live site).
 
 ## The three parts
 
@@ -68,7 +68,7 @@ Each recipe takes up to two photos, one per page.
 
 `app/js/config.js`: `LIVE_SCRIPT_URL` (the web app address from Google), version, edition year, book title, and help page.
 
-Script properties in Apps Script: `OPENS` and `CLOSES` (dates, Eastern time), and `EDITOR_CODE`.
+Script properties in Apps Script: `OPENS` and `CLOSES` (dates, Eastern time; recipes close at 5 PM on the `CLOSES` date, set by `CLOSING_TIME` in `Code.gs`), and `EDITOR_CODE`.
 
 **Changing the contributor terms:** edit `app/terms.html` (and the permission boxes in `recipe.js` if they are affected), then change `TERMS_VERSION` in `app/js/recipe.js`, `apps-script/Code.gs`, and `tools/fictional.mjs`, and `TERMS_DATE` in `recipe.js`. The version is the date, with `.2`, `.3`, and so on for a later change the same day. Upload and deploy together. Members must tick the box again, and earlier recipes show "Agreed to earlier terms" to editors.
 
