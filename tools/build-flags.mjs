@@ -7,8 +7,10 @@ const source = process.argv[2];
 if (!source) { console.error('Give the folder that holds the flag .svg files.'); process.exit(1); }
 
 const NOT_COUNTRIES = new Set(['eu', 'un', 'xx']);
+// Retired codes, and second codes for a country already here (countries.js says which flag replaces each).
+const REPLACED = new Set(['an', 'fx', 'su', 'uk', 'yu']);
 const names = new Intl.DisplayNames(['en'], { type: 'region' });
-const wanted = (code) => /^gb-(eng|sct|wls|nir)$/.test(code) || (/^[a-z]{2}$/.test(code) && !NOT_COUNTRIES.has(code) && names.of(code.toUpperCase()) !== code.toUpperCase());
+const wanted = (code) => /^gb-(eng|sct|wls|nir)$/.test(code) || (/^[a-z]{2}$/.test(code) && !NOT_COUNTRIES.has(code) && !REPLACED.has(code) && names.of(code.toUpperCase()) !== code.toUpperCase());
 
 const codes = (await readdir(source)).filter((f) => f.endsWith('.svg')).map((f) => f.slice(0, -4)).filter(wanted).sort();
 const flags = {};

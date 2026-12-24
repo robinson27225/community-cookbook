@@ -3,7 +3,8 @@ import { CATEGORIES, categorize } from './categories.js';
 import { isWikiTreeId } from './people.js';
 import { PRINTABLE_TYPES } from './privacy.js';
 
-export const LIMITS = { title: 70, story: 2000, yield: 60, ingredients: 40, ingredientLine: 120, directions: 3000, source: 200, caption: 90, relationship: 60, name: 90 };
+// The storage script refuses anything longer, so LIMITS in Code.gs must match (a test compares them).
+export const LIMITS = { title: 70, story: 4000, yield: 60, ingredients: 60, ingredientLine: 200, directions: 6000, directionLines: 100, source: 200, caption: 90, credit: 160, relationship: 60, name: 150 };
 export const CREDIT_STYLES = { full: 'My name and WikiTree ID', id: 'My WikiTree ID only', first: 'My first name only' };
 /**
  * The contributor terms in terms.html: their date, with .2, .3 and so on for a later change the same day.
@@ -88,8 +89,9 @@ export function problems(sub) {
   if (!String(r.story).trim()) out.push('Tell the story behind the recipe.');
   if (!r.ingredients.length) out.push('List the ingredients.');
   if (r.ingredients.length > LIMITS.ingredients) out.push(`Use ${LIMITS.ingredients} ingredient lines or fewer.`);
-  if (r.ingredients.some((l) => l.length > LIMITS.ingredientLine)) out.push(`Keep each ingredient line under ${LIMITS.ingredientLine} characters.`);
+  if (r.ingredients.some((l) => l.length > LIMITS.ingredientLine)) out.push(`Keep each ingredient line to ${LIMITS.ingredientLine} characters.`);
   if (!r.directions.length) out.push('Write the directions.');
+  if (r.directions.length > LIMITS.directionLines) out.push(`Use ${LIMITS.directionLines} direction lines or fewer.`);
   long(r.title, LIMITS.title, 'the title');
   long(r.story, LIMITS.story, 'the story');
   long(r.yield, LIMITS.yield, 'the yield');
@@ -97,7 +99,8 @@ export function problems(sub) {
   long(r.source, LIMITS.source, 'the source note');
   long(a.relationship, LIMITS.relationship, 'the relationship');
   long(a.name, LIMITS.name, 'the name');
-  for (const p of sub.photos) long(p.caption, LIMITS.caption, 'the photo caption');
+  long(c.name, LIMITS.name, 'your name');
+  for (const p of sub.photos) { long(p.caption, LIMITS.caption, 'the photo caption'); long(p.credit, LIMITS.credit, 'the photo’s owner or collection'); }
   const unowned = ['story', 'dish'].filter((slot) => sub.photos.some((p) => p.slot === slot && needsOwner(p)))
     .map((slot) => `the ${slot === 'dish' ? 'recipe' : 'story'} page photo`);
   if (unowned.length) out.push(`Say who owns ${unowned.join(' and ')}: fill in “Owner or collection” under ${unowned.length > 1 ? 'each' : 'it'}.`);
@@ -109,6 +112,7 @@ export function problems(sub) {
 export function flags(sub, { ancestorCounts, overCap } = {}) {
   const out = [];
   if (overCap) out.push(`Past the first ${RECIPE_CAP}`);
+  if (sub.changedAfterReview) out.push('Changed by the member since your last save');
   const a = sub.ancestor;
   if (a.profileType === 'living') out.push('Living relative: leave out');
   else if (!PRINTABLE_TYPES.includes(a.profileType)) out.push('Not shown to have died: leave out');

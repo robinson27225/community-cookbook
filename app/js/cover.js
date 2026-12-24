@@ -12,6 +12,16 @@ export function coverSize(format, pages) {
   return { width: round(0.125 + 6 + spine + 6 + 0.125), height: 9.25, spine: round(spine), spineText: pages >= SPINE_TEXT_MIN_PAGES };
 }
 
+/**
+ * The width to print a cover at, in inches: whole screen pixels, at or just over the true width. Chrome writes a
+ * width of 4, 8, 12... pixels as a whole number of points, which leaves no room to put the exact size in the PDF
+ * (pdfsize.js), so those go one pixel wider. The exact size then trims the blank sliver off.
+ */
+export function printWidth(width) {
+  const pixels = Math.ceil(width * 96 - 1e-6);
+  return (pixels % 4 ? pixels : pixels + 1) / 96;
+}
+
 export function renderCover(settings, size) {
   const node = (tag, className, text = '') => {
     const n = document.createElement(tag);

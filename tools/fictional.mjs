@@ -18,6 +18,21 @@ const PLACES = ['County Clare, Ireland', 'Boston, Suffolk, Massachusetts, United
 const PHOTO_SPOTS = ['top-right', 'top-left', 'bottom-right', 'bottom-left', 'top', 'bottom', 'top-right'];
 const STORY = 'This was made every Saturday in a covered pot, and the first serving was always for whoever had walked the farthest. Nobody wrote it down for years, so the amounts here are the ones the family agrees on after much friendly argument at the table.';
 
+/** An invented recipe with far more words than two pages hold. */
+export function fictionalLong() {
+  const row = fictional(1)[0];
+  const step = 'Stir the pot slowly with a wooden spoon and keep the heat low. Taste it, and add a little salt if it needs some. ';
+  Object.assign(row.submission.contributor, { wtId: 'Demo-Cook-900', loggedInAs: 'Demo-Cook-900' });
+  Object.assign(row.submission.recipe, {
+    title: 'The Very Long Stew',
+    story: Array(14).fill(STORY).join('\n'),
+    ingredients: ['For the stew:', ...Array.from({ length: 24 }, (_, i) => `${i + 1} cups of invented ingredient number ${i + 1}, chopped`)],
+    directions: ['For the stew:', ...Array.from({ length: 12 }, () => step.repeat(2).trim()), step.repeat(24).trim(), 'Serve hot.'],
+    source: 'A very long card.',
+  });
+  return { ...row, id: 'sample-long' };
+}
+
 export function fictional(count, { photo = '', tall = '' } = {}) {
   return Array.from({ length: count }, (_, i) => {
     const [dish, ingredients, directions] = DISHES[i % DISHES.length];

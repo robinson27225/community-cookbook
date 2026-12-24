@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.5.3 (app uploaded 24 December 2026; storage script not live yet)
+
+App and storage script. `Code.gs` moves to 0.5.3. The live script still answered as 0.5.1 when checked on 24 December 2026, so its changes below start once it is deployed.
+
+Longer recipes
+
+- A long recipe or story now carries on to more pages, at a readable size, instead of being marked too long. Most recipes still take two pages. Each recipe still starts on a left page.
+- Room for more words: a story up to 4,000 characters, and directions up to 6,000 characters in up to 100 lines. One step can be as long as it needs to be.
+- The storage script no longer cuts long text short. It keeps everything, or says what is too long. Before, a step over 600 characters or a photo credit over 60 lost its end without a message.
+
+Sending and changing a recipe
+
+- If the connection drops while sending, sending again finds the same recipe instead of refusing or adding a second one.
+- A member's change can no longer replace an editor's work without anyone knowing. The page asks the member to load the recipe again, and editors see "Changed by the member since your last save".
+- One browser can keep the recipes of several members. A form left by one member is set aside when another logs in.
+- The page asks for "Look up" when the relative's ID was changed but not looked up.
+
+Relatives
+
+- Relationships are read a few generations at a time, never more than 100 people without a click. "Look further back" reads more.
+- WikiTree IDs that start with an apostrophe are accepted.
+- Someone known only by a birth decade counts as possibly living until the whole decade is 100 years ago.
+- For a limited-privacy profile, only photos anyone can see are offered, unless the member ticks the permission box.
+- The index uses a surname only when it stands as a whole word in the printed name.
+
+Flags and chapters
+
+- A flag is suggested only when the last part of the place is a country, so "Scotland, Connecticut" no longer suggests Scotland.
+- Each country is listed once. Flags of former countries were removed.
+- Better chapter suggestions for titles with jam, butter, tea, cider, or jambalaya.
+
+Editors' page
+
+- Status and notes count as unsaved changes, and opening another recipe waits for a save to finish.
+- A damaged row in the sheet is named at the top of the page and no longer stops the list.
+- New: a box for the surname used in the index.
+- Changing tabs while the book is being built no longer spoils the page sizes.
+- Setting the exact size of a cover PDF now works for every page count. Before, some counts gave an error.
+
+Other
+
+- The code is shared under the MIT License.
+- Footer links are darker, so they are easier to read.
+
 ## 0.5.2 (23 December 2026)
 
 App only. The storage script stays at 0.5.1.

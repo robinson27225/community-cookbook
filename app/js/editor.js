@@ -4,16 +4,16 @@ import { Backend } from './api.js';
 import { flags, chapterOf, creditName, photosToSend, pastCap, RECIPE_CAP } from './recipe.js';
 import { PRINTABLE_TYPES } from './privacy.js';
 import { recipeFields, makePreview, debounce } from './recipeform.js';
-import { el, storyPage, recipePage, fitPage, imagesReady, fontsReady, profileUrl } from './layout.js';
+import { el, recipePages, shareRecipe, profileUrl } from './layout.js';
 import { planBook, MAX_PAGES_FOR_GUTTER } from './book.js';
 import { renderBook, setPrintSize, DEFAULT_SETTINGS } from './bookview.js';
-import { coverSize, renderCover } from './cover.js';
+import { coverSize, renderCover, printWidth } from './cover.js';
 import { FORMATS, printCost, minimumPrice, royalty } from './cost.js';
 import { permissionsCsv } from './report.js';
 import { preparePhoto } from './photos.js';
 import { exactPageSize } from './pdfsize.js';
 import { WikiTree } from './wikitree.js';
-import { countryList } from './countries.js';
+import { countryList, currentFlag } from './countries.js';
 
 const $ = (id) => document.getElementById(id);
 const STATUSES = ['new', 'needs changes', 'approved', 'excluded'];
@@ -26,7 +26,12 @@ let rows = [];
 let open = null; // the row being edited: { id, version, status, notes, sub }
 let built = null; // { plan, rows }
 let coverArt = '';
-let unsaved = false;
+let unsaved = false; // the recipe itself was edited (the status and notes are compared with the saved ones)
+let saving = false;
+let openTurn = 0;
+
+/** Anything on the form that a save would keep. */
+const pending = () => Boolean(open) && (unsaved || $('Status-pick').value !== open.status || $('Notes').value !== open.notes);
 
 const preview = makePreview($('Edit-preview'), $('Edit-fit'));
 const redraw = debounce(() => open && preview(open.sub), 250);
@@ -103,6 +108,9 @@ async function loadList() {
   const answer = await call('list');
   rows = answer.rows.sort((a, b) => a.created.localeCompare(b.created));
   drawQueue();
+  const damaged = answer.damaged ?? [];
+  $('Damaged').hidden = !damaged.length;
+  $('Damaged').textContent = damaged.length ? `Not shown, because their row in the sheet is damaged: ${damaged.map((d) => `row ${d.line} (${d.title || 'no title'}, ${d.contributorId || 'no ID'})`).join('; ')}. The numbered files in Drive are safe.` : '';
 }
 
 function personFields(sub) {
@@ -113,7 +121,7 @@ function personFields(sub) {
     title.htmlFor = `p-${key}`;
     const input = el('input', 'form-control form-control-sm');
     input.id = `p-${key}`;
-    input.value = target[key];
+    input.value = target[key] ?? '';
     input.addEventListener('input', () => { target[key] = input.value; changed(); });
     box.append(title, input);
     $('Person').append(box);
@@ -121,6 +129,7 @@ function personFields(sub) {
   add(sub.contributor, 'name', 'Contributor name');
   add(sub.ancestor, 'relationship', 'Relationship');
   add(sub.ancestor, 'name', 'Relative’s printed name');
+  add(sub.ancestor, 'surname', 'Relative’s surname (files them in the index)');
   add(sub.ancestor, 'wtId', 'Relative’s printed ID');
   add(sub.ancestor, 'born', 'Born');
   add(sub.ancestor, 'birthPlace', 'Birthplace');
@@ -132,7 +141,7 @@ function personFields(sub) {
   const flagPick = el('select', 'form-select form-select-sm');
   flagPick.id = 'p-country';
   flagPick.append(new Option('No flag', ''), ...countryList().map(({ code, name }) => new Option(name, code)));
-  flagPick.value = sub.ancestor.country ?? '';
+  flagPick.value = currentFlag(sub.ancestor.country);
   flagPick.addEventListener('change', () => { sub.ancestor.country = flagPick.value; changed(); });
   flagBox.append(flagTitle, flagPick);
   $('Person').append(flagBox);
@@ -141,16 +150,20 @@ function personFields(sub) {
 }
 
 async function openRow(row) {
-  if (unsaved && !confirm('Leave this recipe without saving your changes?')) return;
+  if (saving) { say('Still saving. Try again in a moment.'); return; }
+  if (pending() && !confirm('Leave this recipe without saving your changes?')) return;
+  const turn = ++openTurn;
   say('Opening…');
   try {
+    const { id, version, status, notes } = row;
     const sub = await withPhotos(row.submission);
-    open = { id: row.id, version: row.version, sub };
+    if (turn !== openTurn) return; // another recipe was chosen while this one was loading
+    open = { id, version, status, notes, sub };
     unsaved = false;
     $('Detail').hidden = false;
     $('Edit-title').textContent = sub.recipe.title;
-    $('Status-pick').value = row.status;
-    $('Notes').value = row.notes;
+    $('Status-pick').value = status;
+    $('Notes').value = notes;
     $('Draft-box').hidden = true;
     $('Save-result').textContent = '';
     personFields(sub);
@@ -159,11 +172,12 @@ async function openRow(row) {
     await preview(sub);
     $('Detail').scrollIntoView({ behavior: 'smooth' });
   } catch (error) {
-    say(error.message, 'red');
+    if (turn === openTurn) say(error.message, 'red');
   }
 }
 
 function closeRow() {
+  openTurn += 1;
   open = null;
   unsaved = false;
   $('Detail').hidden = true;
@@ -171,36 +185,54 @@ function closeRow() {
 
 async function save(event) {
   event.preventDefault();
+  if (saving || !open) return;
+  const mine = open; // the recipe being saved, whatever happens on the page meanwhile
+  const status = $('Status-pick').value;
+  const notes = $('Notes').value;
+  const content = unsaved ? { ...mine.sub, photos: photosToSend(mine.sub.photos) } : undefined;
   const result = $('Save-result');
   result.textContent = 'Saving…';
+  saving = true;
+  $('Edit').inert = true;
+  openTurn += 1; // a recipe still loading must not take this one's place
   try {
-    const content = unsaved ? { ...open.sub, photos: photosToSend(open.sub.photos) } : undefined;
-    const answer = await call('save', { id: open.id, version: open.version, status: $('Status-pick').value, notes: $('Notes').value, submission: content });
-    const row = rows.find((r) => r.id === open.id);
-    Object.assign(row, { status: $('Status-pick').value, notes: $('Notes').value, version: answer.version, submission: answer.submission });
-    open.version = answer.version;
-    open.sub = await withPhotos(answer.submission);
+    const answer = await call('save', { id: mine.id, version: mine.version, status, notes, submission: content });
+    const row = rows.find((r) => r.id === mine.id);
+    if (row) Object.assign(row, { status, notes, version: answer.version, submission: answer.submission });
+    Object.assign(mine, { status, notes, version: answer.version });
     unsaved = false;
-    personFields(open.sub);
-    editFields();
     drawQueue();
+    mine.sub = await withPhotos(answer.submission);
+    personFields(mine.sub);
+    editFields();
+    redraw();
+    say('');
     result.textContent = 'Saved.';
   } catch (error) {
     result.textContent = error.message;
+  } finally {
+    saving = false;
+    $('Edit').inert = false;
   }
 }
 
 async function printProof() {
   const root = $('proof-root');
-  root.textContent = '';
-  const pages = [storyPage(open.sub, { side: 'left' }), recipePage(open.sub, { side: 'right' })];
-  root.append(...pages);
-  root.style.cssText = 'display:block;position:absolute;left:-9999px';
-  await fontsReady(root);
-  await imagesReady(root);
-  pages.forEach(fitPage);
-  root.style.cssText = '';
+  const { stage, done } = openStage();
+  try {
+    await recipePages(stage, open.sub);
+    root.replaceChildren(...stage.children);
+  } finally {
+    done();
+  }
   printAs('printing-proof', 6.125, 9.25);
+}
+
+/** A place to lay pages out unseen. It is never hidden, so changing tabs can't make every measurement zero. */
+function openStage() {
+  const stage = el('div', 'preview-stage');
+  document.body.append(stage);
+  return { stage, done: () => stage.remove() };
 }
 
 function draftMessage() {
@@ -254,6 +286,7 @@ function showCosts() {
 async function build() {
   const result = $('Build-result');
   const include = $('Include-new').checked ? ['approved', 'new', 'needs changes'] : ['approved'];
+  const { stage, done } = openStage();
   $('Build').disabled = true;
   $('Outputs').hidden = true;
   built = null;
@@ -271,19 +304,25 @@ async function build() {
       result.textContent = `Loading photos for recipe ${i + 1} of ${chosen.length}…`;
       subs.push(await withPhotos(row.submission));
     }
-    result.textContent = 'Laying out pages…';
-    const plan = planBook(subs);
+    const shares = new Map();
+    for (const [i, sub] of subs.entries()) {
+      result.textContent = `Laying out recipe ${i + 1} of ${subs.length}…`;
+      shares.set(sub, await shareRecipe(stage, sub));
+    }
+    result.textContent = 'Laying out the book…';
+    const plan = planBook(subs, shares);
     document.body.classList.remove('show-book', 'show-cover');
     const root = $('print-root');
-    root.style.cssText = 'display:block;position:absolute;left:-9999px;top:0';
-    const { tooLong, lowPhotos } = await renderBook(root, plan, readSettings());
-    root.style.cssText = '';
+    const { tooLong, lowPhotos } = await renderBook(stage, plan, readSettings());
+    root.replaceChildren(...stage.children);
     document.body.classList.add('show-book');
     built = { plan, rows: chosen };
     drawCover();
     showCosts();
     result.textContent = '';
     result.append(el('div', 'fit yes', `${subs.length} ${subs.length === 1 ? 'recipe' : 'recipes'}, ${plan.total} pages.${include.length > 1 ? ' This is a draft preview, not for publishing.' : ''}`));
+    const longer = subs.filter((s) => shares.get(s).story.length + shares.get(s).recipe.length > 2);
+    if (longer.length) result.append(el('div', 'fit yes', `${longer.length} ${longer.length === 1 ? 'recipe takes' : 'recipes take'} more than two pages: ${longer.map((s) => `${s.recipe.title} (${shares.get(s).story.length + shares.get(s).recipe.length})`).join(', ')}.`));
     for (const text of leftOut) result.append(el('div', 'fit warn', text));
     if (subs.length > RECIPE_CAP) result.append(el('div', 'fit warn', `This book has ${subs.length} recipes. The edition is planned for ${RECIPE_CAP}.`));
     for (const p of tooLong) result.append(el('div', 'fit no', `Page ${p.number}, ${p.title}: about ${p.over} line(s) too long. Shorten it before printing.`));
@@ -296,6 +335,7 @@ async function build() {
   } catch (error) {
     result.textContent = error.message;
   } finally {
+    done();
     $('Build').disabled = false;
   }
 }
@@ -382,7 +422,7 @@ function start() {
   $('Filter').addEventListener('change', drawQueue);
   $('Reload').addEventListener('click', () => loadList().then(() => say('')).catch((e) => say(e.message, 'red')));
   $('Edit').addEventListener('submit', save);
-  $('Close').addEventListener('click', () => { if (!unsaved || confirm('Close without saving your changes?')) closeRow(); });
+  $('Close').addEventListener('click', () => { if (!pending() || confirm('Close without saving your changes?')) closeRow(); });
   $('Proof').addEventListener('click', printProof);
   $('Draft').addEventListener('click', draftMessage);
   $('Copy').addEventListener('click', () => navigator.clipboard.writeText($('Draft-text').value).then(() => { $('Copy').textContent = 'Copied'; }));
@@ -411,14 +451,14 @@ function start() {
     }
   });
   $('Print-book').addEventListener('click', () => printAs('printing-book', 6.125, 9.25));
-  $('Print-cover').addEventListener('click', () => { const size = drawCover(); if (size) printAs('printing-cover', size.width, size.height); });
+  $('Print-cover').addEventListener('click', () => { const size = drawCover(); if (size) printAs('printing-cover', printWidth(size.width), size.height); });
   $('Report').addEventListener('click', downloadReport);
   $('Fix-interior').addEventListener('change', () => fixSize($('Fix-interior'), 6.125, 9.25));
   $('Fix-cover').addEventListener('change', () => {
     const size = built && coverSize($('Format').value, built.plan.total);
     if (size) fixSize($('Fix-cover'), size.width, size.height);
   });
-  window.addEventListener('beforeunload', (e) => { if (unsaved) e.preventDefault(); });
+  window.addEventListener('beforeunload', (e) => { if (pending() || saving) e.preventDefault(); });
 
   try { code = sessionStorage.getItem('cookbook-editor') || ''; } catch { code = ''; }
   if (code) signIn();

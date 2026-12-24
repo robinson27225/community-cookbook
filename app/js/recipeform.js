@@ -1,7 +1,7 @@
-// The recipe and photo fields, shared by the submit page and the editor page, and the live two-page preview.
+// The recipe and photo fields, shared by the submit page and the editor page, and the live preview of the pages.
 import { CATEGORIES, categorize } from './categories.js';
 import { LIMITS, LOW_DPI, lines, PHOTO_PLACES, DEFAULT_PLACE, MIN_PHOTO_SIZE, placeOf, sizeOf, needsOwner } from './recipe.js';
-import { el, storyPage, recipePage, fitPage, imagesReady, fontsReady, printedDpi } from './layout.js';
+import { el, recipePages, printedDpi } from './layout.js';
 import { preparePhoto, cropPhoto, downloadPhoto, photoLink } from './photos.js';
 import { cropDialog } from './crop.js';
 import { PHOTO_BASE } from './config.js';
@@ -55,10 +55,10 @@ export function recipeFields(container, sub, changed, prefix = 'r', { listPhotos
   container.append(field(`${prefix}-category`, 'Chapter', chapter));
   suggest();
 
-  text('story', 'The story', LIMITS.story, 6, 'Who made it, when it was served, and what you remember. A photo shares the page with the words: about 330 words fit without one. Don’t name or describe any living person except yourself, and leave out sensitive details that shouldn’t be public.');
+  text('story', 'The story', LIMITS.story, 6, 'Who made it, when it was served, and what you remember. A photo shares the page with the words: about 330 words fit without one, and a longer story carries on to another page. Don’t name or describe any living person except yourself, and leave out sensitive details that shouldn’t be public.');
   text('yield', 'Makes (optional)', LIMITS.yield, 0, 'For example: 24 cookies, or serves 6.');
   text('ingredients', 'Ingredients', 0, 8, 'One on each line. End a line with a colon to make a small heading, such as “For the frosting:”.');
-  text('directions', 'Directions', LIMITS.directions, 8, 'One step on each line, in your own words.');
+  text('directions', 'Directions', LIMITS.directions, 8, 'One step on each line, in your own words. Long directions carry on to another page.');
   text('source', 'Source (optional)', LIMITS.source, 0, 'For example: a handwritten card in your recipe box. Name no living person but yourself.');
 
   for (const [slot, label] of Object.entries(SLOTS)) container.append(photoField(sub, slot, label, changed, prefix, listPhotos));
@@ -136,9 +136,10 @@ function photoField(sub, slot, label, changed, prefix, listPhotos) {
       box.append(button('Choose from their WikiTree photos', 'btn-secondary', () => attempt(note, async () => {
         gallery.textContent = '';
         const found = await listPhotos();
-        note.textContent = found.length
+        const limits = found.note ? ` ${found.note}` : '';
+        note.textContent = (found.length
           ? 'Choose one. A photo on a profile is not necessarily free to use: you need to own its copyright or have the owner’s permission, unless it is in the public domain.'
-          : 'No photos were found on that profile that you are allowed to see.';
+          : 'No photos were found on that profile that can be used here.') + limits;
         for (const item of found) {
           const pick = el('button', 'gallery-item');
           pick.type = 'button';
@@ -217,7 +218,7 @@ function photoField(sub, slot, label, changed, prefix, listPhotos) {
     box.append(layout);
 
     for (const [key, name] of [['caption', 'Caption'], ['credit', photo.sourceUrl ? 'Owner or collection (needed for linked photos)' : 'Owner or collection']]) {
-      const control = input(key === 'caption' ? LIMITS.caption : 60);
+      const control = input(key === 'caption' ? LIMITS.caption : LIMITS.credit);
       control.value = photo[key];
       const wrapper = field(`${prefix}-${key}-${slot}`, name, control, key === 'credit' ? 'Name no living person but yourself. If the owner is living, write “Used with permission”.' : '');
       // Outline the owner box in red for as long as it is what stops the recipe being sent.
@@ -257,8 +258,8 @@ function photoField(sub, slot, label, changed, prefix, listPhotos) {
 }
 
 /**
- * Draw the two pages into `container`, scaled to its width. Resolves to a list of fit problems (empty when both
- * pages fit) and records each photo's printed dots per inch on the submission.
+ * Draw the recipe’s pages into `container`, scaled to its width. Resolves to a list of fit problems (normally empty,
+ * since long words carry on to further pages) and records each photo's printed dots per inch on the submission.
  */
 export function makePreview(container, status) {
   let turn = 0;
@@ -275,17 +276,19 @@ export function makePreview(container, status) {
   return async function draw(sub) {
     const mine = ++turn;
     const stage = el('div', 'preview-stage');
-    const pages = [storyPage(sub, { number: 0, side: 'left' }), recipePage(sub, { number: 0, side: 'right' })];
-    stage.append(...pages);
     document.body.append(stage); // measured off screen first, so the preview never flickers
-    await fontsReady(stage);
-    await imagesReady(stage);
+    let pages;
+    try {
+      pages = await recipePages(stage, sub);
+    } catch (error) {
+      stage.remove();
+      throw error;
+    }
     if (mine !== turn) { stage.remove(); return null; }
     const problems = [];
     const notes = [];
-    pages.forEach((section, i) => {
-      const fit = fitPage(section);
-      if (!fit.fits) problems.push(`The ${i ? 'recipe' : 'story'} page is about ${fit.over} ${fit.over === 1 ? 'line' : 'lines'} too long. Shorten the ${i ? 'ingredients or directions' : 'story'}, make its photo smaller or move it, or remove it.`);
+    pages.forEach(({ section, kind, fit }) => {
+      if (!fit.fits) problems.push(`A ${kind} page is about ${fit.over} ${fit.over === 1 ? 'line' : 'lines'} too long. Make its photo smaller, or shorten the ${kind === 'recipe' ? 'ingredients or directions' : 'story'}.`);
       for (const [slot, dpi] of Object.entries(printedDpi(section))) {
         const photo = sub.photos.find((p) => p.slot === slot);
         if (photo) photo.dpi = dpi;
@@ -293,7 +296,7 @@ export function makePreview(container, status) {
       }
     });
     container.textContent = '';
-    for (const section of pages) {
+    for (const { section } of pages) {
       const slot = el('div', 'page-slot');
       const frame = el('div', 'page-frame');
       frame.append(section);
@@ -302,8 +305,9 @@ export function makePreview(container, status) {
     }
     stage.remove();
     scale();
+    const count = (kind) => pages.filter((p) => p.kind === kind).length;
     status.textContent = '';
-    status.append(el('div', problems.length ? 'fit no' : 'fit yes', problems.length ? problems.join(' ') : 'Both pages fit.'));
+    status.append(el('div', problems.length ? 'fit no' : 'fit yes', problems.length ? problems.join(' ') : pages.length === 2 ? 'Both pages fit.' : `Everything fits. Your recipe takes ${pages.length} pages: ${count('story')} for the story and ${count('recipe')} for the recipe.`));
     for (const note of notes) status.append(el('div', 'fit warn', note));
     return problems;
   };

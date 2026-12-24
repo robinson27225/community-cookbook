@@ -1,18 +1,19 @@
 // The member's submit page.
 import { VERSION, EDITION, HELP_URL } from './config.js';
-import { WikiTree } from './wikitree.js';
+import { WikiTree, AncestorReader } from './wikitree.js';
 import { checkLogin, showLogin } from './login.js';
 import { Backend } from './api.js';
 import { cleanWikiTreeId, isWikiTreeId, relationshipFor, displayName } from './people.js';
 import { classify, printableAncestor, readable, FACTS, FACT_LABELS, PRINTABLE_TYPES } from './privacy.js';
 import { blankSubmission, problems, photosToSend, CONSENTS, CREDIT_STYLES, TERMS_VERSION, RECIPE_CAP, progress } from './recipe.js';
 import { recipeFields, makePreview, debounce } from './recipeform.js';
-import { loadDraft, saveDraft, clearDraft, remember, recall } from './draft.js';
+import { loadDraft, saveDraft, clearDraft, asideKey, remember, recall } from './draft.js';
 import { el, profileUrl } from './layout.js';
-import { countryList, countryName, countryFromPlace } from './countries.js';
+import { countryList, countryName, countryFromPlace, currentFlag } from './countries.js';
 
 const $ = (id) => document.getElementById(id);
-const SENT = 'cookbook-sent';
+const SENT = 'cookbook-sent-list';
+const SENT_ONE = 'cookbook-sent'; // before 0.5.3 only the latest recipe was remembered
 const wt = new WikiTree();
 const backend = new Backend();
 
@@ -26,13 +27,19 @@ let fitProblems = [];
 let lookUpTurn = 0;
 let suggested = '';
 let suggestedCountry = '';
-let sent = recall(SENT); // { id, token, title, ancestorId, choices } for revising
-let revising = false;
+let countryChosen = false; // the member picked the flag (or "No flag") themselves, so suggestions stop
+let ancestors = null; // reads the member's ancestors, for the relationship
+let sent = recall(SENT) ?? [recall(SENT_ONE)].filter((s) => s?.id); // [{ id, token, title, ancestorId, choices, ... }]
+let revising = null; // the entry of `sent` being changed, or null for a new recipe
+let version; // the version of that recipe this page loaded
+let ticket = null; // { token, wtId }: this browser's key to a new recipe, kept before sending in case the answer is lost
 let sending = false;
 
 const preview = makePreview($('Preview'), $('Fit'));
 
-const keepDraft = debounce(() => saveDraft({ sub: { ...sub, ancestor: { relationship: sub.ancestor.relationship, country: sub.ancestor.country } }, ancestorId, choices, revising }), 400);
+/** What is kept in this browser: never the relative's details, which are looked up again. */
+const draft = () => ({ sub: { ...sub, ancestor: { relationship: sub.ancestor.relationship, country: sub.ancestor.country } }, ancestorId, choices, countryChosen, revising: revising?.id ?? '', version, ticket });
+const keepDraft = debounce(() => { if (!sending) saveDraft(draft()); }, 400);
 
 const redraw = debounce(async () => {
   const result = await preview(sub);
@@ -50,6 +57,7 @@ function changed() {
 
 function showProblems() {
   const list = [...problems(sub), ...fitProblems];
+  if (info && cleanWikiTreeId($('Ancestor-id').value) !== ancestorId) list.unshift('Press “Look up” for the new ID you typed in step 2.');
   if (!status.open && !$('Test-code').value) list.unshift(status.message);
   $('Problems').textContent = '';
   $('Problems').append(...list.map((text) => el('li', '', text)));
@@ -104,8 +112,8 @@ function fillAll() {
   fillMember();
   $('Ancestor-id').value = ancestorId;
   $('Relationship').value = sub.ancestor.relationship ?? '';
-  $('Country').value = sub.ancestor.country ?? '';
-  if ($('Country').value !== (sub.ancestor.country ?? '')) $('Country').value = '';
+  $('Country').value = currentFlag(sub.ancestor.country);
+  $('Relationship-help').textContent = '';
   recipeFields($('Recipe'), sub, changed, 'r', { listPhotos });
   fillConsents();
 }
@@ -114,7 +122,11 @@ function fillAll() {
 async function listPhotos() {
   if (!info) throw new Error('Look up your ancestor or relative first (step 2).');
   if (!PRINTABLE_TYPES.includes(info.type)) throw new Error('Photos can only come from the profile of a relative who has died.');
-  return wt.getPhotos(ancestorId, Boolean(user));
+  // Without permission, offer only the photos a logged-out visitor can see, as with the printed details.
+  const all = info.type === 'public' || choices.permission;
+  const photos = await wt.getPhotos(ancestorId, Boolean(user) && all);
+  if (!all) photos.note = 'Parts of this profile are private, so only photos anyone can see are listed. To see the rest, tick “I have permission to publish more details about this person” in step 2.';
+  return photos;
 }
 
 // ---- the ancestor panel: what you can see, and what will be printed ----
@@ -191,17 +203,19 @@ function showAncestor() {
 }
 
 async function lookUp() {
+  const turn = ++lookUpTurn; // any earlier look-up still on its way is now out of date
   const id = cleanWikiTreeId($('Ancestor-id').value);
   $('Ancestor-id').value = id;
   if (id !== ancestorId) {
     choices = { permission: false, include: {} };
+    countryChosen = countryChosen && !ancestorId;
     if (ancestorId) { $('Relationship').value = ''; setCountry('', ''); } // they described the other person
   }
   ancestorId = id;
   info = null;
+  $('Relationship-help').textContent = '';
   changed();
   if (!isWikiTreeId(id)) { message('Enter a WikiTree ID such as Smith-123, or paste the profile address.'); return; }
-  const turn = ++lookUpTurn;
   message('Looking them up…');
   try {
     const found = await wt.lookUp(id, Boolean(user));
@@ -226,8 +240,7 @@ function setCountry(code, note) {
 
 /** Suggest a flag from the places that will be printed (what a logged-out visitor sees), unless the member picked one. */
 function suggestCountry() {
-  const field = $('Country');
-  if (field.value && field.value !== suggestedCountry) return;
+  if (countryChosen || ($('Country').value && $('Country').value !== suggestedCountry)) return;
   const fromBirth = countryFromPlace(info.open.birthPlace);
   const code = fromBirth || countryFromPlace(info.open.deathPlace);
   if (code) setCountry(code, `Suggested from their ${fromBirth ? 'birthplace' : 'death place'}: ${countryName(code)}. Change it if their family is from somewhere else.`);
@@ -235,108 +248,181 @@ function suggestCountry() {
   changed();
 }
 
+/** Five generations (at most 63 people) are read at once. Going further back waits for a click each time. */
 async function suggestRelationship(target, turn) {
   const member = cleanWikiTreeId($('Member-id').value);
   if (!target || !isWikiTreeId(member)) return;
   const field = $('Relationship');
-  const typed = () => field.value && field.value !== suggested;
-  if (typed()) return;
-  try {
-    let word = '';
-    // Five generations cover most recipes and answer quickly. Go further only when they are not there.
-    for (const generations of [5, 10]) {
-      const people = await wt.getAncestors(member, Boolean(user), generations);
-      if (turn !== lookUpTurn || typed()) return;
-      word = relationshipFor(people, member, target);
-      if (word) break;
-    }
+  const help = $('Relationship-help');
+  const stale = () => turn !== lookUpTurn || (field.value && field.value !== suggested);
+  if (stale()) return;
+  if (ancestors?.key !== member || ancestors.loggedIn !== Boolean(user)) ancestors = new AncestorReader(wt, member, Boolean(user));
+  const reader = ancestors;
+
+  const show = () => {
+    const word = relationshipFor(reader.people, member, target);
+    help.textContent = '';
     suggested = word;
     field.value = word;
     changed();
+    if (word) return;
+    if (reader.done) { help.textContent = 'We could not work this out from your tree. Please type it.'; return; }
+    const more = el('button', 'btn btn-link btn-sm p-0 align-baseline', 'Look further back');
+    more.type = 'button';
+    more.addEventListener('click', async () => {
+      more.disabled = true;
+      more.textContent = 'Looking…';
+      try {
+        await reader.next();
+        if (!stale()) show();
+        else help.textContent = '';
+      } catch (error) {
+        help.textContent = `${error.message} You can type the relationship instead.`;
+      }
+    });
+    help.append(`Not found among the ${reader.people.size} nearest people in your tree. Type it, or `, more, ' (up to 100 people at a time).');
+  };
+
+  try {
+    if (!reader.people.size) await reader.next();
+    if (!stale()) show();
   } catch { /* the member can type it */ }
 }
 
 // ---- sending ----
 
+const newToken = () => crypto.randomUUID();
+
+/** Keep the list of recipes sent from this browser, newest first. */
+function rememberSent(entry) {
+  sent = [entry, ...sent.filter((s) => s.id !== entry.id)];
+  remember(SENT, sent);
+}
+
 async function send(event) {
   event.preventDefault();
+  showProblems();
   if (sending || $('Send').disabled) return;
   sending = true;
   showProblems();
+  $('Form').inert = true; // nothing can change between what is sent and what is remembered
   const result = $('Send-result');
   result.className = 'mt-2';
   result.textContent = 'Sending…';
+  let done = false;
   try {
+    if (!revising && ticket?.wtId !== sub.contributor.wtId) ticket = { token: newToken(), wtId: sub.contributor.wtId };
+    const record = { title: sub.recipe.title, ancestorId, choices, countryChosen };
+    await saveDraft(draft());
     const answer = await backend.call('submit', {
       submission: { ...sub, photos: photosToSend(sub.photos) },
-      id: revising ? sent?.id : undefined,
-      token: revising ? sent?.token : undefined,
+      id: revising?.id,
+      token: revising ? revising.token : ticket.token,
+      version: revising ? version : undefined,
       trap: $('Website').value,
       code: $('Test-code').value || undefined,
     });
-    sent = { id: answer.id, token: answer.token, title: sub.recipe.title, ancestorId, choices };
-    remember(SENT, sent);
+    done = true;
+    rememberSent({ id: answer.id, token: answer.token, ...record });
+    ticket = null;
     await clearDraft();
     result.textContent = '';
     resetForm();
-    showSent('Thank you! Your recipe has been sent.');
+    showSent(`Thank you! “${record.title}” has been sent.`);
     readStatus(); // count this one on the progress bar
     window.scrollTo({ top: 0, behavior: 'smooth' });
   } catch (error) {
     result.className = 'mt-2 banner red';
     result.textContent = error.message;
+    if (!done && ['offline', 'unreadable', 'server'].includes(error.code)) result.textContent += ' Your recipe is still here. It is safe to send it again: it will not be counted twice.';
   } finally {
     sending = false;
+    $('Form').inert = false;
     showProblems();
   }
 }
 
 function showSent(lead = '') {
   const box = $('Sent');
-  box.hidden = !sent;
-  if (!sent) return;
+  box.hidden = !sent.length;
+  if (!sent.length) return;
   box.textContent = '';
-  box.append(el('div', '', `${lead} “${sent.title}” is saved with the cookbook team. ${status.open ? 'You can revise it from this browser until recipes close.' : ''}`.trim()));
-  if (status.open || $('Test-code').value) {
-    const button = el('button', 'btn btn-secondary btn-sm mt-2', 'Load it to make changes');
-    button.type = 'button';
-    button.addEventListener('click', loadSent);
-    box.append(button);
+  if (lead) box.append(el('div', 'fw-bold', lead));
+  const canChange = status.open || $('Test-code').value;
+  box.append(el('div', '', `${sent.length === 1 ? 'This recipe is' : 'These recipes are'} saved with the cookbook team.${canChange ? ' You can make changes from this browser until recipes close.' : ''}`));
+  for (const entry of sent) {
+    const line = el('div', 'd-flex flex-wrap gap-2 align-items-center mt-2', `“${entry.title}”`);
+    if (canChange) {
+      const button = el('button', 'btn btn-secondary btn-sm', 'Load it to make changes');
+      button.type = 'button';
+      button.setAttribute('aria-label', `Load “${entry.title}” to make changes`);
+      button.addEventListener('click', () => loadSent(entry));
+      line.append(button);
+    }
+    box.append(line);
   }
 }
 
-async function loadSent() {
+async function loadSent(entry) {
+  if (sending) return;
+  const typed = sub.recipe.title || sub.recipe.story || sub.recipe.ingredients.length || sub.recipe.directions.length || sub.photos.length;
+  if (typed && !confirm(`Replace what is on the form now with “${entry.title}”?`)) return;
+  $('Sent').textContent = 'Loading your recipe…';
   try {
-    const answer = await backend.call('mine', { id: sent.id, token: sent.token });
+    const answer = await backend.call('mine', { id: entry.id, token: entry.token });
+    lookUpTurn += 1;
     sub = { ...blankSubmission(EDITION), ...answer.submission };
     sub.contributor.loggedInAs = user?.name ?? '';
-    ancestorId = sent.ancestorId ?? sub.ancestor.wtId;
-    choices = sent.choices ?? { permission: false, include: {} };
-    revising = true;
+    ancestorId = entry.ancestorId ?? sub.ancestor.wtId;
+    choices = entry.choices ?? { permission: false, include: {} };
+    countryChosen = entry.countryChosen ?? Boolean(sub.ancestor.country);
+    revising = entry;
+    version = answer.version;
     info = null;
+    suggested = '';
+    $('Send-result').className = 'mt-2';
+    $('Send-result').textContent = '';
     fillAll();
     const loseDetails = !user && sub.ancestor.permission;
-    $('Sent').textContent = `Your recipe is loaded below. Make your changes, then choose “Send my changes”.${loseDetails ? ' Log in with the Apps button first: you included private details, and they drop out if you send while logged out.' : ''}`;
+    $('Sent').textContent = `“${entry.title}” is loaded below. Make your changes, then choose “Send my changes”.${loseDetails ? ' Log in with the Apps button first: you included private details, and they drop out if you send while logged out.' : ''}`;
     if (ancestorId) await lookUp();
     else changed();
   } catch (error) {
-    $('Sent').textContent = error.message;
+    showSent();
+    $('Sent').prepend(el('div', 'fw-bold', error.message));
   }
 }
 
 function resetForm() {
   const contributor = sub.contributor;
+  lookUpTurn += 1; // a look-up still on its way must not fill the empty form
   sub = blankSubmission(EDITION);
   sub.contributor = contributor;
   ancestorId = '';
   info = null;
   suggested = '';
-  revising = false;
+  revising = null;
+  version = undefined;
+  countryChosen = false;
   choices = { permission: false, include: {} };
   fillAll();
+  setCountry('', '');
   $('Ancestor').textContent = '';
   fitProblems = [];
   redraw();
+}
+
+/** Put a saved form back. The relative's details are looked up again afterwards. */
+function useDraft(saved) {
+  const blank = blankSubmission(EDITION);
+  sub = { ...blank, ...saved.sub, ancestor: { ...blank.ancestor, ...saved.sub.ancestor } };
+  ancestorId = saved.ancestorId ?? '';
+  choices = saved.choices ?? choices;
+  countryChosen = saved.countryChosen ?? Boolean(sub.ancestor.country);
+  // Before 0.5.3 a draft only said that it was a change to the one recipe remembered then.
+  revising = (saved.revising === true ? sent[0] : sent.find((s) => s.id === saved.revising)) ?? null;
+  version = saved.version;
+  ticket = saved.ticket ?? null;
 }
 
 function showProgress(received) {
@@ -391,23 +477,28 @@ async function start() {
 
   const login = await checkLogin(wt);
   user = login.user;
-  showLogin($('Login'), user, wt, () => saveDraft({ sub: { ...sub, ancestor: { relationship: sub.ancestor.relationship, country: sub.ancestor.country } }, ancestorId, choices, revising }));
+  showLogin($('Login'), user, wt, () => saveDraft(draft()));
   $('Login-prompt').hidden = Boolean(user);
   if (login.problem) {
     $('Login-prompt').prepend(el('b', '', login.problem === 'expired' ? 'Your Apps login has expired. ' : 'The login did not work. Please try again. '));
   }
 
-  const draft = await loadDraft();
-  if (draft?.sub) {
-    const blank = blankSubmission(EDITION);
-    sub = { ...blank, ...draft.sub, ancestor: { ...blank.ancestor, ...draft.sub.ancestor } };
-    ancestorId = draft.ancestorId ?? '';
-    choices = draft.choices ?? choices;
-    revising = Boolean(draft.revising && sent);
+  let saved = await loadDraft();
+  // A different member has logged in on this browser: the form belongs to the earlier one. Keep it for them, and
+  // bring back this member's own, if they left one.
+  const earlier = saved?.sub?.contributor?.loggedInAs;
+  if (user && earlier && earlier !== user.name) {
+    const earlierForm = saved;
+    await saveDraft(earlierForm, asideKey(earlier));
+    saved = await loadDraft(asideKey(user.name));
+    await clearDraft(asideKey(user.name));
+    await clearDraft();
+    const { recipe, photos } = earlierForm.sub;
+    const started = earlierForm.ancestorId || photos?.length || recipe.title || recipe.story || recipe.ingredients.length || recipe.directions.length;
+    $('Login-prompt').hidden = !started;
+    $('Login-prompt').textContent = `The form ${earlier} left here is kept in this browser, and comes back when they log in.`;
   }
-  // A different member has logged in on this browser: the saved "you" belongs to the earlier one.
-  const earlier = sub.contributor.loggedInAs;
-  if (user && earlier && earlier !== user.name && sub.contributor.wtId === earlier) Object.assign(sub.contributor, { wtId: '', name: '' });
+  if (saved?.sub) useDraft(saved);
   sub.contributor.loggedInAs = user?.name ?? '';
   if (user && !sub.contributor.wtId) sub.contributor.wtId = user.name;
   fillAll();
@@ -416,9 +507,10 @@ async function start() {
   $('Member-name').addEventListener('input', () => { sub.contributor.name = $('Member-name').value; changed(); });
   $('Credit').addEventListener('change', () => { sub.contributor.credit = $('Credit').value; changed(); });
   $('Look-up').addEventListener('click', lookUp);
+  $('Ancestor-id').addEventListener('input', showProblems);
   $('Ancestor-id').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); lookUp(); } });
   $('Relationship').addEventListener('input', changed);
-  $('Country').addEventListener('change', () => { setCountry($('Country').value, ''); changed(); });
+  $('Country').addEventListener('change', () => { countryChosen = true; setCountry($('Country').value, ''); changed(); });
   $('Test-code').addEventListener('input', () => { showProblems(); showSent(); });
   $('Form').addEventListener('submit', send);
   $('Clear').addEventListener('click', async () => {

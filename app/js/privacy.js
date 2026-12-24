@@ -4,7 +4,7 @@
 // has died. On screen the member sees whatever WikiTree returns to their own login. The book is a shared copy, so
 // what is printed starts from what a logged-out visitor sees. Only the printable details built here are ever sent
 // to the team's Drive folder.
-import { displayName, formatDate, birthYear } from './people.js';
+import { displayName, formatDate, latestBirthYear, lastWholeWord } from './people.js';
 import { isFlagCode } from './countries.js';
 
 export const FACTS = ['name', 'born', 'birthPlace', 'died', 'deathPlace'];
@@ -25,7 +25,7 @@ export const PRINTABLE_TYPES = ['public', 'limited'];
 /** Something positively says this person has died: the flag, a death date, or a birth 100 or more years ago. */
 function saysDied(p, nowYear) {
   if (!p || yes(p.IsLiving)) return false;
-  const born = birthYear(p);
+  const born = latestBirthYear(p);
   return no(p.IsLiving) || hasDeath(p) || Boolean(born && nowYear - born >= PRESUMED_LIVING_YEARS);
 }
 
@@ -34,7 +34,7 @@ export function isLiving(p, nowYear = new Date().getFullYear()) {
   if (!p) return false;
   if (yes(p.IsLiving)) return true;
   if (no(p.IsLiving) || hasDeath(p)) return false;
-  const born = birthYear(p);
+  const born = latestBirthYear(p);
   return Boolean(born && nowYear - born < PRESUMED_LIVING_YEARS);
 }
 
@@ -96,7 +96,7 @@ export function printableAncestor(info, wtId, choices = {}) {
     if (permission) for (const f of info.privateOnly) if (choices.include?.[f]) out[f] = info.screen[f];
     if (info.publicReadable || permission) out.wtId = wtId;
   }
-  if (out.name && info.surname && out.name.includes(info.surname)) out.surname = info.surname;
+  if (lastWholeWord(out.name, info.surname) >= 0) out.surname = info.surname;
   if (info.type === 'public' || info.type === 'limited') out.country = isFlagCode(choices.country) ? choices.country : '';
   return out;
 }

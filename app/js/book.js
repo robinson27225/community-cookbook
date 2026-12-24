@@ -1,7 +1,9 @@
 // Which page everything lands on. Code fixes the order, so page numbers are known without printing twice.
-// Page 1 is a right-hand page. Every recipe starts on a left page so its two pages face each other.
+// Page 1 is a right-hand page. Every recipe starts on a left page, so a two-page recipe lies open at once. A longer
+// one takes as many pages as it needs, and a page for notes fills any gap before the next.
 import { CATEGORIES } from './categories.js';
 import { chapterOf, creditName } from './recipe.js';
+import { lastWholeWord } from './people.js';
 
 export const MIN_PAGES = 24;
 export const CONTENTS_ROWS = 34;
@@ -30,7 +32,10 @@ export function ancestorKey(a) {
     const later = a.name.slice(at + marker.length).trim();
     return `${a.surname}${given ? `, ${given}` : ''}${later ? ` (${later})` : ''}`;
   }
-  const rest = a.name.replace(`(${a.surname})`, '').replace(a.surname, '').replace(/\s+/g, ' ').trim();
+  // Only a whole word counts, and the last one: "Grace Grace" is filed as "Grace, Grace".
+  const word = lastWholeWord(a.name, a.surname);
+  if (word < 0) return a.name;
+  const rest = `${a.name.slice(0, word)} ${a.name.slice(word + a.surname.length)}`.replace(/\s+/g, ' ').trim();
   return rest ? `${a.surname}, ${rest}` : a.surname;
 }
 
@@ -48,8 +53,13 @@ export function groupChapters(subs) {
     .filter((c) => c.entries.length);
 }
 
-/** { pages: [{ type, number, side, ... }], chapters, total } */
-export function planBook(subs) {
+const ONE_EACH = { story: [undefined], recipe: [undefined] };
+
+/**
+ * { pages: [{ type, number, side, ... }], chapters, total }. `shares` maps a recipe to the words for each of its
+ * pages (shareRecipe in layout.js); a recipe without an entry takes two pages.
+ */
+export function planBook(subs, shares = new Map()) {
   const pages = [];
   const add = (type, data = {}) => {
     const number = pages.length + 1;
@@ -76,8 +86,10 @@ export function planBook(subs) {
     const list = add('chapter-list', { chapter: chapter.name, rows: [] });
     rows.push({ group: true, label: chapter.name, numbers: String(opener.number) });
     for (const sub of chapter.entries) {
-      const story = add('story', { sub });
-      add('recipe', { sub });
+      const { story: storyParts, recipe: recipeParts } = shares.get(sub) ?? ONE_EACH;
+      startOnLeft();
+      const [story] = storyParts.map((part) => add('story', { sub, part }));
+      for (const part of recipeParts) add('recipe', { sub, part });
       sub.__page = story.number;
       rows.push({ label: sub.recipe.title, numbers: String(story.number) });
       list.rows.push({ label: sub.recipe.title, numbers: String(story.number) });

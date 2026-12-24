@@ -13,7 +13,7 @@ export const DEFAULT_SETTINGS = {
 const NOTE_LINES = 22;
 
 const HOW_TO = [
-  'Each recipe takes two facing pages. On the left is the person it comes from and the story behind it. On the right is the recipe.',
+  'Each recipe opens on a left-hand page with the person it comes from and the story behind it. The recipe follows, usually on the facing page. A long story or recipe carries on over the page.',
   'Scan the square code beside a name to open that person’s WikiTree profile. Everyone shared about here has died, apart from the members who sent the recipes. Private details appear only with permission, so some pages say little.',
   'The recipes are printed as their families share them and have not been kitchen-tested by WikiTree. Old recipes may leave out amounts, temperatures, or food safety steps that cooks expect today. Please check them with care.',
 ];
@@ -41,8 +41,8 @@ export function renderPage(p, settings) {
   const s = { ...DEFAULT_SETTINGS, ...settings };
   const publisher = s.publisher.trim() || '[Publisher to be confirmed]';
   switch (p.type) {
-    case 'story': return storyPage(p.sub, { number: p.number, side: p.side });
-    case 'recipe': return recipePage(p.sub, { number: p.number, side: p.side });
+    case 'story': return storyPage(p.sub, { part: p.part, number: p.number, side: p.side });
+    case 'recipe': return recipePage(p.sub, { part: p.part, number: p.number, side: p.side });
     case 'title': {
       const { section, body } = page(p.side, 'title-page', 0);
       const logo = el('img');

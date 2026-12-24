@@ -17,8 +17,10 @@ var STATUSES = ['new', 'needs changes', 'approved', 'excluded'];
 var MAX_REQUEST = 14000000;
 var MAX_PHOTO_BYTES = 5000000;
 var PHOTO_PLACES = ['top-left', 'top-right', 'top', 'bottom-left', 'bottom-right', 'bottom'];
-var SCRIPT_VERSION = '0.5.1';
+var SCRIPT_VERSION = '0.5.3';
 var TERMS_VERSION = '2026-11-30.2'; // must match app/js/recipe.js; change both with app/terms.html
+// The most each part of a recipe may hold. Must match LIMITS in app/js/recipe.js (a test compares them).
+var LIMITS = { title: 70, story: 4000, yield: 60, ingredients: 60, ingredientLine: 200, directions: 6000, directionLines: 100, source: 200, caption: 90, credit: 160, relationship: 60, name: 150 };
 var PRINTABLE_TYPES = ['public', 'limited']; // relatives who have died: the only ones that can go in the book
 
 /** Run once from the editor. Safe to run again: it keeps what already exists. */
@@ -98,7 +100,7 @@ function status_() {
 function publicStatus_() {
   var status = status_();
   try {
-    status.received = rows_().filter(function (r) { return r.id && r.status !== 'excluded'; }).length;
+    status.received = rows_().filter(function (r) { return r.status !== 'excluded'; }).length;
   } catch (error) {
     console.error(error); // the page works without the progress bar
   }
@@ -125,9 +127,18 @@ function text_(value, max) {
   return String(value === undefined || value === null ? '' : value).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').slice(0, max).trim();
 }
 
-function textList_(value, count, max) {
+/** Text a person typed: too much is refused, never cut short, so nobody's words go missing without a word. */
+function typed_(value, max, what) {
+  var text = text_(value, Infinity);
+  if (text.length > max) fail_('Shorten ' + what + ' to ' + max + ' characters.', 'too-long');
+  return text;
+}
+
+function typedList_(value, count, max, what) {
   if (!Array.isArray(value)) return [];
-  return value.slice(0, count).map(function (line) { return text_(line, max); }).filter(Boolean);
+  var list = value.map(function (line) { return typed_(line, max, 'each line of ' + what); }).filter(Boolean);
+  if (list.length > count) fail_('Use ' + count + ' lines or fewer for ' + what + '.', 'too-long');
+  return list;
 }
 
 /** Keep only the expected fields, and drop every detail about anyone not shown to have died. */
@@ -140,38 +151,40 @@ function clean_(input) {
   var type = ['public', 'limited', 'living', 'hidden'].indexOf(a.profileType) >= 0 ? a.profileType : '';
   var ancestor = {
     profileType: type,
-    relationship: text_(a.relationship, 60),
+    relationship: typed_(a.relationship, LIMITS.relationship, 'the relationship'),
     permission: a.permission === true,
     wtId: text_(a.wtId, 100),
-    name: text_(a.name, 90),
+    name: typed_(a.name, LIMITS.name, 'the relative’s name'),
     surname: text_(a.surname, 60),
     born: text_(a.born, 40),
-    birthPlace: text_(a.birthPlace, 200),
+    birthPlace: text_(a.birthPlace, 300),
     died: text_(a.died, 40),
-    deathPlace: text_(a.deathPlace, 200),
+    deathPlace: text_(a.deathPlace, 300),
     country: /^[a-z]{2}(-[a-z]{3})?$/.test(a.country) ? String(a.country) : '',
   };
   if (PRINTABLE_TYPES.indexOf(type) < 0) {
     ancestor.permission = false;
     ['wtId', 'name', 'surname', 'born', 'birthPlace', 'died', 'deathPlace', 'country'].forEach(function (key) { ancestor[key] = ''; });
   }
+  var directions = typedList_(r.directions, LIMITS.directionLines, LIMITS.directions, 'the directions');
+  typed_(directions.join('\n'), LIMITS.directions, 'the directions');
   return {
     edition: Number(s.edition) || 0,
     contributor: {
       wtId: text_(c.wtId, 100),
-      name: text_(c.name, 90),
+      name: typed_(c.name, LIMITS.name, 'your name'),
       credit: ['full', 'id', 'first'].indexOf(c.credit) >= 0 ? c.credit : 'full',
       loggedInAs: text_(c.loggedInAs, 100),
     },
     ancestor: ancestor,
     recipe: {
-      title: text_(r.title, 70),
+      title: typed_(r.title, LIMITS.title, 'the title'),
       category: text_(r.category, 40),
-      story: text_(r.story, 2000),
-      yield: text_(r.yield, 60),
-      ingredients: textList_(r.ingredients, 40, 120),
-      directions: textList_(r.directions, 60, 600),
-      source: text_(r.source, 200),
+      story: typed_(r.story, LIMITS.story, 'the story'),
+      yield: typed_(r.yield, LIMITS.yield, 'the yield'),
+      ingredients: typedList_(r.ingredients, LIMITS.ingredients, LIMITS.ingredientLine, 'the ingredients'),
+      directions: directions,
+      source: typed_(r.source, LIMITS.source, 'the source note'),
     },
     photos: [],
     consents: {
@@ -206,7 +219,7 @@ function checkPhotos_(photos, previous) {
     var slot = p && p.slot;
     if ((slot !== 'story' && slot !== 'dish') || slots[slot]) fail_('A photo was not understood.', 'invalid');
     slots[slot] = true;
-    var out = { slot: slot, caption: text_(p.caption, 90), credit: text_(p.credit, 60), width: Number(p.width) || 0, height: Number(p.height) || 0, dpi: Number(p.dpi) || 0 };
+    var out = { slot: slot, caption: typed_(p.caption, LIMITS.caption, 'the photo caption'), credit: typed_(p.credit, LIMITS.credit, 'the photo’s owner or collection'), width: Number(p.width) || 0, height: Number(p.height) || 0, dpi: Number(p.dpi) || 0 };
     // Where the photo sits, how wide it is (0 means fit the space), and the address it was copied from.
     out.place = PHOTO_PLACES.indexOf(p.place) >= 0 ? p.place : '';
     out.size = Number(p.size) >= 25 ? Math.min(100, Math.round(Number(p.size))) : 0;
@@ -240,7 +253,21 @@ function rows_() {
     var row = { line: i + 2 };
     COLUMNS.forEach(function (name, c) { row[name] = String(line[c]); });
     return row;
-  });
+  }).filter(function (row) { return row.id; }); // a blank line someone left in the sheet is not a recipe
+}
+
+/** The recipe a row holds, or null when its data was damaged by hand, so one bad row never stops the rest. */
+function read_(row) {
+  try {
+    var sub = JSON.parse(row.data);
+    return sub && sub.recipe && sub.ancestor && sub.contributor && Array.isArray(sub.photos) ? sub : null;
+  } catch (error) {
+    return null;
+  }
+}
+
+function mustRead_(row) {
+  return read_(row) || fail_('This recipe’s row in the sheet is damaged. Its numbered files in Drive are safe: ask the cookbook team for help.', 'damaged');
 }
 
 /** A leading apostrophe makes Sheets keep the value as plain text, so nothing typed can run as a formula. */
@@ -264,6 +291,7 @@ function withLock_(work) {
   try {
     return work();
   } finally {
+    SpreadsheetApp.flush(); // finish writing before the next request may read
     lock.releaseLock();
   }
 }
@@ -300,6 +328,16 @@ function findMine_(body) {
 
 // ---- members ----
 
+/** Same member, however the ID was typed. */
+function sameId_(a, b) {
+  var plain = function (id) { return String(id).trim().replace(/ /g, '_').toLowerCase(); };
+  return plain(a) === plain(b);
+}
+
+/**
+ * A new recipe, or a member's change to their own. The browser makes the token and keeps it before sending, so when
+ * our answer is lost on the way, sending again finds the recipe that arrived instead of being refused as a second one.
+ */
 function submit_(body) {
   if (body.trap) fail_('That could not be sent.', 'invalid');
   var teamTest = isEditor_(body.code);
@@ -309,18 +347,31 @@ function submit_(body) {
   sub.agreedAt = new Date().toISOString();
   return withLock_(function () {
     var rows = rows_();
+    var ownToken = /^[A-Za-z0-9-]{32,64}$/.test(body.token) ? String(body.token) : '';
     var row = body.id ? findMine_(body) : null;
+    var again = false;
+    if (!row && ownToken) {
+      row = rows.filter(function (r) { return r.tokenHash === hash_(ownToken); })[0] || null;
+      again = Boolean(row);
+    }
     if (row && row.status === 'excluded') fail_('That recipe was set aside. Ask the cookbook team for help.', 'excluded');
-    var wanted = sub.contributor.wtId.toLowerCase();
+    if (row && !sameId_(row.contributorId, sub.contributor.wtId)) fail_('That recipe was sent by ' + row.contributorId + ', so it can’t be changed to another member’s. Choose “Start over” to send your own, or message the cookbook team.', 'not-yours');
     var other = rows.filter(function (r) {
-      return r.status !== 'excluded' && r.contributorId.toLowerCase() === wanted && (!row || r.id !== row.id);
+      return r.status !== 'excluded' && sameId_(r.contributorId, sub.contributor.wtId) && (!row || r.id !== row.id);
     })[0];
     if (other) fail_('A recipe from ' + sub.contributor.wtId + ' is already in: each member sends one. To change it, use the browser it was sent from, or message the cookbook team.', 'duplicate');
-    var previous = row ? JSON.parse(row.data).photos : [];
-    var photos = checkPhotos_(body.submission.photos, previous);
-    var token = body.token;
+    var before = row ? mustRead_(row) : null;
+    if (before) {
+      // An editor's changes are never replaced by a copy the member loaded before they were made. (Pages from before
+      // 0.5.3 don't say which version they loaded: those are let through, and the editors are told.)
+      var edited = Number(before.editedVersion) || 0;
+      if (edited && (again || (body.version !== undefined && Number(body.version) < edited))) fail_('The cookbook team has edited this recipe since you opened it. Copy anything you want to keep, then choose “Load it to make changes” and make your changes again.', 'changed');
+      sub.editedVersion = edited;
+      sub.changedAfterReview = before.changedAfterReview === true || edited > 0 || row.status !== 'new';
+    }
+    var photos = checkPhotos_(body.submission.photos, before ? before.photos : []);
+    var token = row ? body.token : ownToken || Utilities.getUuid();
     if (!row) {
-      token = Utilities.getUuid();
       var id = Utilities.getUuid().slice(0, 8);
       var parent = DriveApp.getFolderById(prop_('SUBMISSIONS_ID'));
       var safeName = sub.contributor.wtId.replace(/[^\wÀ-ɏ-]/g, '_');
@@ -328,7 +379,7 @@ function submit_(body) {
     }
     row.status = 'new';
     store_(row, sub, photos, 'contributor');
-    return { ok: true, id: row.id, token: token };
+    return { ok: true, id: row.id, token: token, version: Number(row.version) };
   });
 }
 
@@ -338,26 +389,29 @@ function photoData_(fileId) {
 
 function mine_(body) {
   var row = findMine_(body);
-  var sub = JSON.parse(row.data);
+  var sub = mustRead_(row);
   sub.photos.forEach(function (p) { p.data = photoData_(p.fileId); });
-  return { ok: true, status: row.status, submission: sub };
+  return { ok: true, status: row.status, version: Number(row.version), submission: sub };
 }
 
 // ---- editors ----
 
 function list_() {
-  return {
-    ok: true,
-    rows: rows_().map(function (r) {
-      return { id: r.id, created: r.created, updated: r.updated, status: r.status, version: Number(r.version), notes: r.notes, submission: JSON.parse(r.data) };
-    }),
-  };
+  var good = [];
+  var damaged = [];
+  rows_().forEach(function (r) {
+    var sub = read_(r);
+    if (sub) good.push({ id: r.id, created: r.created, updated: r.updated, status: r.status, version: Number(r.version), notes: r.notes, submission: sub });
+    else damaged.push({ line: r.line, id: r.id, title: r.title, contributorId: r.contributorId });
+  });
+  return { ok: true, rows: good, damaged: damaged };
 }
 
 function photo_(body) {
   var wanted = String(body.fileId);
   var known = rows_().some(function (r) {
-    return JSON.parse(r.data).photos.some(function (p) { return p.fileId === wanted; });
+    var sub = read_(r);
+    return Boolean(sub) && sub.photos.some(function (p) { return p.fileId === wanted; });
   });
   if (!known) fail_('That photo is not part of the cookbook.', 'not-found');
   return { ok: true, data: photoData_(wanted) };
@@ -369,7 +423,7 @@ function save_(body) {
     var row = rows_().filter(function (r) { return r.id === String(body.id); })[0];
     if (!row) fail_('That recipe was not found.', 'not-found');
     if (Number(body.version) !== Number(row.version)) fail_('Someone else changed this recipe. Reload the list, then make your change again.', 'conflict');
-    var before = JSON.parse(row.data);
+    var before = mustRead_(row);
     var sub = body.submission ? clean_(body.submission) : null;
     var type = (sub || before).ancestor.profileType;
     if (body.status === 'approved' && PRINTABLE_TYPES.indexOf(type) < 0) fail_('This relative is not shown to have died, so the recipe can’t be approved. Choose “needs changes” or “excluded”.', 'living');
@@ -380,8 +434,13 @@ function save_(body) {
       sub.consents = before.consents;
       sub.termsVersion = before.termsVersion || '';
       sub.agreedAt = before.agreedAt || '';
+      sub.editedVersion = Number(row.version) + 1;
       store_(row, sub, checkPhotos_(body.submission.photos, before.photos), 'editor');
     } else {
+      // A new status or note counts as a new version too, so two editors can't replace each other's.
+      delete before.changedAfterReview;
+      row.data = JSON.stringify(before);
+      row.version = Number(row.version) + 1;
       row.updated = new Date().toISOString();
       writeRow_(row);
     }

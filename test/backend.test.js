@@ -16,7 +16,7 @@ const send = (backend, submission, more = {}) => backend.post({ action: 'submit'
 
 test('open and closed follow the dates, and the team code can test while closed', () => {
   const early = loadBackend({ today: '2026-12-01' });
-  assert.deepEqual(early.get(), { ok: true, open: false, early: true, opens: '2026-12-07', closes: '2027-01-10', version: '0.5.1', received: 0 });
+  assert.deepEqual(early.get(), { ok: true, open: false, early: true, opens: '2026-12-07', closes: '2027-01-10', version: '0.5.3', received: 0 });
   assert.equal(send(early, recipe()).code, 'closed');
   assert.equal(send(early, recipe(), { code: 'wrong' }).code, 'closed');
   assert.ok(send(early, recipe(), { code: CODE }).ok);
@@ -64,7 +64,8 @@ test('the public count leaves out excluded recipes and gives away nothing else',
   const first = send(backend, recipe(0));
   send(backend, recipe(1));
   assert.equal(backend.get().received, 2);
-  const save = (status) => assert.ok(backend.post({ action: 'save', code: CODE, id: first.id, version: 1, status, notes: '' }).ok);
+  let version = 1;
+  const save = (status) => { const saved = backend.post({ action: 'save', code: CODE, id: first.id, version, status, notes: '' }); assert.ok(saved.ok); version = saved.version; };
   save('excluded');
   assert.equal(backend.get().received, 1);
   save('needs changes');
@@ -186,4 +187,112 @@ test('photo place, size, and source are kept, and only sensible values', () => {
   const [kept, cleaned] = backend.post({ action: 'list', code: CODE }).rows.map((r) => r.submission.photos[0]);
   assert.deepEqual([kept.place, kept.size, kept.sourceUrl, kept.original], ['top-left', 45, 'https://www.wikitree.com/photo.php/a.jpg', undefined]);
   assert.deepEqual([cleaned.place, cleaned.size, cleaned.sourceUrl], ['', 100, '']);
+});
+
+const TOKEN = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+const list = (backend) => backend.post({ action: 'list', code: CODE });
+const edit = (backend, more) => backend.post({ action: 'save', code: CODE, status: 'new', notes: '', ...more });
+
+test('long text is kept whole, and text over the limit is refused, never cut short', () => {
+  const backend = loadBackend();
+  const long = recipe();
+  const step = 'Stir the pot slowly. '.repeat(100).trim(); // about 2,100 characters, over the old cut of 600
+  long.recipe.directions = [step, ...Array(70).fill('Stir again.')];
+  long.recipe.story = 'x'.repeat(4000);
+  assert.ok(send(backend, long).ok);
+  const stored = list(backend).rows[0].submission.recipe;
+  assert.equal(stored.directions[0], step);
+  assert.equal(stored.directions.length, 71);
+  assert.equal(stored.story.length, 4000);
+  const tooLong = (change) => { const sub = recipe(1); change(sub); return send(backend, sub); };
+  for (const change of [
+    (s) => { s.recipe.story = 'x'.repeat(4001); },
+    (s) => { s.recipe.directions = ['x'.repeat(3500), 'y'.repeat(3500)]; },
+    (s) => { s.recipe.directions = Array(101).fill('Stir.'); },
+    (s) => { s.recipe.ingredients = ['x'.repeat(201)]; },
+    (s) => { s.recipe.title = 'x'.repeat(71); },
+    (s) => { s.photos = [{ slot: 'dish', data: JPEG, credit: 'x'.repeat(161) }]; },
+  ]) assert.equal(tooLong(change).code, 'too-long', String(change));
+  assert.equal(list(backend).rows.length, 1, 'a refused recipe leaves nothing behind');
+  const row = list(backend).rows[0];
+  row.submission.recipe.story += 'x';
+  assert.equal(edit(backend, { id: row.id, version: 1, submission: row.submission }).code, 'too-long', 'editors too');
+});
+
+test('the page and the storage script allow the same lengths', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { LIMITS } = await import('../app/js/recipe.js');
+  const script = await readFile(new URL('../apps-script/Code.gs', import.meta.url), 'utf8');
+  assert.deepEqual(new Function(`return ${script.match(/var LIMITS = (\{.*\});/)[1]}`)(), LIMITS);
+});
+
+test('sending again after a lost answer finds the same recipe', () => {
+  const backend = loadBackend();
+  const first = send(backend, recipe(), { token: TOKEN });
+  assert.equal(first.token, TOKEN);
+  const again = send(backend, recipe(), { token: TOKEN });
+  assert.deepEqual([again.ok, again.id], [true, first.id]);
+  assert.equal(list(backend).rows.length, 1);
+  assert.equal(send(backend, recipe(), { token: 'short' }).code, 'duplicate', 'a weak token is not accepted as a key');
+  const other = send(backend, recipe(1), { token: 'short' });
+  assert.ok(other.ok && other.token.length >= 32);
+  // Once an editor has worked on it, sending blind can't replace their work.
+  const row = list(backend).rows[0];
+  assert.ok(edit(backend, { id: row.id, version: row.version, submission: row.submission }).ok);
+  assert.equal(send(backend, recipe(), { token: TOKEN }).code, 'changed');
+});
+
+test('a recipe can’t be turned into another member’s', () => {
+  const backend = loadBackend();
+  const { id, token } = send(backend, recipe(0), { token: TOKEN });
+  assert.equal(send(backend, recipe(1), { id, token }).code, 'not-yours');
+  assert.equal(send(backend, recipe(1), { token: TOKEN }).code, 'not-yours');
+  const same = recipe(0);
+  same.contributor.wtId = same.contributor.wtId.toLowerCase();
+  assert.ok(send(backend, same, { id, token }).ok);
+});
+
+test('a member’s change never silently replaces an editor’s', () => {
+  const backend = loadBackend();
+  const { id, token } = send(backend, recipe());
+  assert.equal(backend.post({ action: 'mine', id, token }).version, 1);
+  const row = list(backend).rows[0];
+  row.submission.recipe.title = 'Tidied';
+  assert.equal(edit(backend, { id, version: 1, submission: row.submission }).version, 2);
+  assert.equal(send(backend, recipe(), { id, token, version: 1 }).code, 'changed');
+  assert.equal(list(backend).rows[0].submission.recipe.title, 'Tidied');
+  assert.ok(send(backend, recipe(), { id, token, version: 2 }).ok);
+  assert.equal(list(backend).rows[0].submission.changedAfterReview, true);
+  // Any save by an editor clears the note. A status change alone never blocks the member.
+  assert.equal(edit(backend, { id, version: 3, status: 'approved' }).version, 4);
+  assert.equal(list(backend).rows[0].submission.changedAfterReview, undefined);
+  assert.ok(send(backend, recipe(), { id, token, version: 3 }).ok);
+  assert.equal(list(backend).rows[0].submission.changedAfterReview, true, 'it was approved before');
+  // The page from before 0.5.3 names no version: let through, and flagged.
+  assert.ok(send(backend, recipe(), { id, token }).ok);
+});
+
+test('two editors can’t replace each other’s status or notes', () => {
+  const backend = loadBackend();
+  const { id } = send(backend, recipe());
+  assert.equal(edit(backend, { id, version: 1, notes: 'first' }).version, 2);
+  assert.equal(edit(backend, { id, version: 1, notes: 'second' }).code, 'conflict');
+  assert.equal(list(backend).rows[0].notes, 'first');
+});
+
+test('a blank or damaged row never stops the others, and every write is finished before the lock opens', () => {
+  const backend = loadBackend();
+  send(backend, withPhoto());
+  send(backend, recipe(1));
+  assert.equal(backend.state.flushes, 2);
+  const sheet = backend.sheets.get(backend.props.get('SHEET_ID'));
+  sheet.push(Array(13).fill(''));
+  sheet[2][12] = '{"cut off';
+  const { rows, damaged } = list(backend);
+  assert.equal(rows.length, 1);
+  assert.deepEqual(damaged.map((d) => [d.line, d.id]), [[3, sheet[2][0]]]);
+  assert.equal(backend.post({ action: 'photo', code: CODE, fileId: rows[0].submission.photos[0].fileId }).data, JPEG);
+  assert.equal(edit(backend, { id: sheet[2][0], version: 1 }).code, 'damaged');
+  assert.equal(backend.get().received, 2);
+  assert.ok(send(backend, recipe(2)).ok);
 });

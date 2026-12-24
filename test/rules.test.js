@@ -6,16 +6,18 @@ import { classify, printableAncestor, isLiving } from '../app/js/privacy.js';
 import { checkLogin, startLogin, cleanAddress, COOKIE_NAME } from '../app/js/login.js';
 import { blankSubmission, problems, flags, creditName, lines, pastCap, progress, CONSENTS, TERMS_VERSION, RECIPE_CAP } from '../app/js/recipe.js';
 import { printCost, minimumPrice, royalty } from '../app/js/cost.js';
-import { coverSize } from '../app/js/cover.js';
+import { coverSize, printWidth } from '../app/js/cover.js';
 import { planBook, placeKey, ancestorKey, CONTENTS_ROWS, INDEX_ROWS } from '../app/js/book.js';
 import { permissionsCsv, csvCell } from '../app/js/report.js';
 import { exactPageSize } from '../app/js/pdfsize.js';
 import { photosToSend, placeOf, sizeOf, withoutBullet, isHeading } from '../app/js/recipe.js';
 import { photoLink, fullPhotoPath, cropPixels, downloadPhoto } from '../app/js/photos.js';
 import { adjustCrop } from '../app/js/crop.js';
-import { WikiTree } from '../app/js/wikitree.js';
-import { countryFromPlace, countryName, countryList, flagUri, isFlagCode } from '../app/js/countries.js';
+import { WikiTree, AncestorReader } from '../app/js/wikitree.js';
+import { countryFromPlace, countryName, countryList, flagUri, isFlagCode, currentFlag } from '../app/js/countries.js';
 import { FLAGS } from '../app/js/flags.js';
+import { categorize } from '../app/js/categories.js';
+import { recipeBlocks, countUnits, tidyCut } from '../app/js/blocks.js';
 import { PEOPLE, view, answer } from '../tools/mock-wikitree.mjs';
 import { fictional } from '../tools/fictional.mjs';
 
@@ -60,18 +62,25 @@ test('adoptive and birth parents both give a relationship', () => {
   assert.equal(relationshipFor(people, 'A-1', { Id: 9, Gender: 'Male', BioFather: 5 }), 'uncle');
 });
 
-test('a large family tree is read page by page, so close relatives are not cut off', async () => {
-  const starts = [];
+test('ancestors are read nearest first, never more than 100 people at a time', async () => {
+  const asked = [];
+  // Five generations, then a sixth of 64 and a seventh of 128.
+  const size = (from) => ({ 0: 63, 6: 64, 7: 128 })[from] ?? 0;
   const fetchImpl = async (url, { body }) => {
-    const start = Number(new URLSearchParams(body).get('start'));
-    starts.push(start);
-    const count = start ? 2 : 1000;
-    const people = Object.fromEntries(Array.from({ length: count }, (_, i) => [start + i + 1, { Id: start + i + 1 }]));
-    return { ok: true, status: 200, json: async () => [{ status: start ? '' : 'Maximum number of profiles (1025) reached.', people }] };
+    const p = Object.fromEntries(new URLSearchParams(body));
+    const [from, to, start, limit] = [Number(p.minGeneration ?? 0), Number(p.ancestors), Number(p.start), Number(p.limit)];
+    asked.push([from, to, start]);
+    assert.ok(limit <= 100 && p.appId);
+    const count = Math.max(0, Math.min(limit, size(from) - start));
+    const people = Object.fromEntries(Array.from({ length: count }, (_, i) => [from * 1000 + start + i + 1, { Id: from * 1000 + start + i + 1 }]));
+    return { ok: true, status: 200, json: async () => [{ status: '', people }] };
   };
-  const people = await new WikiTree({ fetchImpl }).getAncestors('A-1', false);
-  assert.deepEqual(starts, [0, 1000]);
-  assert.equal(people.size, 1002);
+  const reader = new AncestorReader(new WikiTree({ fetchImpl }), 'A-1', false);
+  const counts = [];
+  for (let i = 0; i < 9 && !reader.done; i++) { await reader.next(); counts.push(reader.people.size); }
+  assert.deepEqual(asked, [[0, 5, 0], [6, 6, 0], [7, 7, 0], [7, 7, 100], [8, 8, 0]]);
+  assert.deepEqual(counts, [63, 127, 227, 255, 255]);
+  assert.ok(reader.done);
 });
 
 test('a public deceased profile prints in full', () => {
@@ -417,7 +426,7 @@ test('a flag comes from the last words of a place, with England, Scotland, Wales
   assert.equal(countryFromPlace('Belfast, County Antrim, Northern Ireland'), 'gb-nir');
   assert.equal(countryFromPlace('Santa Fe, New Mexico, United States'), 'us'); // not Mexico
   assert.equal(countryFromPlace('Atlanta, Georgia, United States'), 'us'); // not Georgia the country
-  assert.equal(countryFromPlace('Tbilisi, Georgia'), 'ge');
+  assert.equal(countryFromPlace('Savannah, Georgia'), '', 'the state or the country: no guess');
   assert.equal(countryFromPlace('Abidjan, Côte d’Ivoire'), 'ci');
   assert.equal(countryFromPlace('Somewhere, Ohio'), '');
   assert.equal(countryFromPlace(''), '');
@@ -449,4 +458,109 @@ test('the progress bar counts toward the goal and never overfills', () => {
   assert.deepEqual(progress(0), { text: `0 of ${RECIPE_CAP} recipes so far: ${RECIPE_CAP} to go!`, percent: 0 });
   assert.deepEqual(progress(37, 100), { text: '37 of 100 recipes so far: 63 to go!', percent: 37 });
   assert.deepEqual(progress(104, 100), { text: 'We reached our goal of 100! 104 recipes so far.', percent: 100 });
+});
+
+test('a place that only shares a country’s name gives no flag', () => {
+  for (const place of ['Scotland, Windham, Connecticut', 'Savannah, Georgia, British Colonial America', 'Lebanon, Pennsylvania', 'Mexico, Oswego, New York', 'Belgrade, Yugoslavia']) assert.equal(countryFromPlace(place), '', place);
+  assert.equal(countryFromPlace('Mexico, Oswego, New York, United States'), 'us');
+  assert.equal(countryFromPlace('Belgrade, Serbia'), 'rs');
+  assert.equal(countryFromPlace('Narbonne, Aude, Occitanie, France'), 'fr');
+  assert.equal(countryFromPlace('Leeds, Yorkshire, United Kingdom'), 'gb');
+  assert.equal(countryFromPlace('Kappeln, Schleswig-Holstein, Deutschland'), 'de');
+});
+
+test('each country is listed once, and retired codes give today’s flag', () => {
+  const all = countryList().map((c) => c.name);
+  assert.equal(new Set(all).size, all.length);
+  assert.deepEqual(['yu', 'fx', 'uk', 'su', 'an'].map(currentFlag), ['rs', 'fr', 'gb', 'ru', 'cw']);
+  assert.equal(flagUri('yu'), flagUri('rs'));
+  assert.equal(countryName('fx'), 'France');
+  assert.equal(currentFlag('toString'), '');
+});
+
+test('someone known only by a decade may be younger than its first year', () => {
+  assert.ok(isLiving({ BirthDateDecade: '1920s' }, 2026), 'could be 1929');
+  assert.ok(!isLiving({ BirthDateDecade: '1910s' }, 2026));
+  assert.ok(!isLiving({ BirthDate: '1920-01-01' }, 2026));
+  const p = { FirstName: 'A', Privacy: 60, BirthDateDecade: '1920s' };
+  assert.equal(classify(p, p, 2026).type, 'living');
+  assert.equal(classify({ ...p, IsLiving: 0 }, p, 2026).type, 'living', 'either view is enough to refuse');
+  const died = { ...p, DeathDateDecade: '2000s' };
+  assert.equal(classify(died, died, 2026).type, 'public');
+});
+
+test('IDs may start with an apostrophe', () => {
+  assert.ok(isWikiTreeId("'t_Hart-1"));
+  assert.equal(cleanWikiTreeId('’t Hart-1'), "'t_Hart-1");
+  assert.equal(cleanWikiTreeId('https://www.wikitree.com/wiki/%27t_Hart-1'), "'t_Hart-1");
+  assert.ok(!isWikiTreeId("'-1"));
+});
+
+test('the index files people under a surname only when it stands on its own in the printed name', () => {
+  assert.equal(ancestorKey({ name: 'Nora Secretan', surname: 'Secret' }), 'Nora Secretan');
+  assert.equal(ancestorKey({ name: 'Grace Grace', surname: 'Grace' }), 'Grace, Grace');
+  assert.equal(ancestorKey({ name: 'Ann Lee Leeson', surname: 'Lee' }), 'Lee, Ann Leeson');
+  assert.equal(ancestorKey({ name: 'Rosa Del Canto Canabes', surname: 'Del Canto Canabes' }), 'Del Canto Canabes, Rosa');
+  const info = { type: 'public', screen: { name: 'Nora Secretan' }, open: {}, privateOnly: [], surname: 'Secret' };
+  assert.equal(printableAncestor(info, 'X-1').surname, '');
+});
+
+test('everyday titles land in the right chapter', () => {
+  const chapter = (title) => categorize({ title, ingredients: [] });
+  const want = {
+    'Cookies & Candy': ['Peanut Butter Fudge', 'Peanut Butter Cookies', 'Butter Tea Cookies'],
+    'Main Dishes': ['Butter Chicken', 'Jambalaya'],
+    'Preserves, Sauces & Drinks': ['Strawberry Jam', 'Apple Butter', 'Pumpkin Butter Recipe', 'Honey Butter', 'Iced Tea', 'Hot Cider'],
+    'Cakes, Pies & Desserts': ['Peanut Butter Pie', 'Tea Cake', 'Apple Butter Cake'],
+    'Breads & Breakfast': ['Cider Doughnuts', 'Butter Rolls'],
+  };
+  for (const [name, titles] of Object.entries(want)) for (const title of titles) assert.equal(chapter(title), name, title);
+});
+
+test('words are cut between blocks or sentences, never lost, and never just after a heading', () => {
+  const sub = structuredClone(fictional(1)[0].submission);
+  const sentence = 'Stir it well and wait. ';
+  sub.recipe.directions = ['For the cake:', 'Mix.', sentence.repeat(60).trim(), 'For the icing:', 'Beat.'];
+  sub.recipe.source = 'A card.';
+  const blocks = recipeBlocks(sub);
+  const words = (list) => list.map((b) => b.text).join(' ').split(/\s+/).join(' ');
+  for (let units = 1; units < countUnits(blocks); units++) {
+    const [here, later] = tidyCut(blocks, units);
+    assert.ok(here.length, String(units));
+    assert.equal(words([...here, ...later]), words(blocks), String(units));
+    assert.ok(countUnits(here) <= units);
+    if (here.length > 1) assert.ok(here.at(-1).kind !== 'heading' && !here.at(-1).subhead, String(units));
+    if (later[0]?.carried && here.length > 1) assert.match(here.at(-1).text, /\.$/);
+  }
+  assert.deepEqual(blocks.filter((b) => b.kind === 'step').map((b) => b.number ?? 0), [0, 1, 2, 0, 3]);
+});
+
+test('a longer recipe takes more pages, and the next one still starts on a left page', () => {
+  const subs = fictional(5).map((r) => r.submission);
+  const part = (name) => ({ blocks: [], first: true, name });
+  const shares = new Map([[subs[0], { story: [part('a')], recipe: [part('b'), part('c')] }], [subs[1], { story: [part('a'), part('d')], recipe: [part('b'), part('c')] }]]);
+  const plan = planBook(subs, shares);
+  const of = (sub) => plan.pages.filter((p) => p.sub === sub);
+  assert.deepEqual(of(subs[0]).map((p) => [p.type, p.part.name]), [['story', 'a'], ['recipe', 'b'], ['recipe', 'c']]);
+  assert.equal(of(subs[1]).length, 4);
+  for (const sub of subs) {
+    const mine = of(sub);
+    assert.equal(mine[0].side, 'left');
+    mine.forEach((p, i) => assert.equal(p.number, mine[0].number + i));
+    assert.ok(plan.pages.some((p) => p.type === 'contents' && p.rows.some((r) => r.label === sub.recipe.title && r.numbers === String(mine[0].number))));
+  }
+});
+
+test('a cover of any page count can be given its exact size', () => {
+  for (let pages = 24; pages <= 828; pages++) {
+    const { width } = coverSize('paperback-premium', pages);
+    const print = printWidth(width);
+    assert.ok(print >= width - 1e-6);
+    // Chrome writes whole pixels (3/4 point) in steps of 0.24 point.
+    const points = Math.round(Math.round((print * 96 * 0.75) / 0.24) * 24) / 100;
+    assert.ok(!Number.isInteger(points), `${pages} pages`);
+    const out = exactPageSize(Buffer.from(`<</MediaBox [0 0 ${points} 666]>>`), width, 9.25);
+    const wrote = Number(Buffer.from(out.bytes).toString('latin1').match(/0 0 ([\d.]+)/)[1]);
+    assert.ok(Math.abs(wrote - width * 72) <= 0.051, `${pages} pages: ${wrote}`);
+  }
 });

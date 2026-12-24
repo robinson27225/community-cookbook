@@ -1,14 +1,14 @@
 # WikiTree Community Cookbook
 
-Each WikiTree member shares one special recipe connected to an ancestor or relative. The team reviews the recipes, and the app turns them into a print-ready 6 × 9 book, two pages per recipe, for Amazon KDP.
+Each WikiTree member shares one special recipe connected to an ancestor or relative. The team reviews the recipes, and the app turns them into a print-ready 6 × 9 book, usually two pages per recipe, for Amazon KDP.
 
-The idea is Chris Whitten's (24 November 2026). Version 0.3.2 was uploaded on 30 November 2026, with the storage script at 0.3.1. Version 0.3.3 was uploaded too (its files matched the live site on 2 December 2026). Version 0.4.0 (country flags) is live. Version 0.5.0 (progress bar toward 100 recipes, with a new storage script) was uploaded on 13 December 2026 (files and script checked against the live site). Version 0.5.1 (recipes close at 5 PM ET, with a new storage script) was uploaded on 15 December 2026 (files and script checked against the live site). Version 0.5.2 (emblem without lettering on the cover and title page, app only) was uploaded on 23 December 2026 (files checked against the live site).
+The idea is Chris Whitten's (24 November 2026). Version 0.3.2 was uploaded on 30 November 2026, with the storage script at 0.3.1. Version 0.3.3 was uploaded too (its files matched the live site on 2 December 2026). Version 0.4.0 (country flags) is live. Version 0.5.0 (progress bar toward 100 recipes, with a new storage script) was uploaded on 13 December 2026 (files and script checked against the live site). Version 0.5.1 (recipes close at 5 PM ET, with a new storage script) was uploaded on 15 December 2026 (files and script checked against the live site). Version 0.5.2 (emblem without lettering on the cover and title page, app only) was uploaded on 23 December 2026 (files checked against the live site). Version 0.5.3 (longer recipes and the code review fixes, with a new storage script): the app was uploaded on 24 December 2026 (files checked against the live site), and the new storage script is not live yet (it still answered as 0.5.1 that day).
 
 ## The three parts
 
 | Part | File | Who uses it |
 |---|---|---|
-| Submit page | `app/index.html` | Members: look up a relative, type the recipe, watch the two finished pages, send |
+| Submit page | `app/index.html` | Members: look up a relative, type the recipe, watch the finished pages, send |
 | Editors' page | `app/editor.html` | The team, with the editor code: review, approve, build the book and cover |
 | Storage | `apps-script/Code.gs` | A Google Apps Script that keeps everything in the team Drive folder `community-cookbook` |
 
@@ -22,7 +22,7 @@ The whole contents of `app/` go to `apps/robinson27225/community-cookbook/`:
 - `css/app.css`, `css/book.css`
 - `img/`: `apple-touch-icon.png`, `icon-192.png`, `icon-32.png`, `wikitree-emblem.png` (the cover and the title page inside the book; `wikitree-logo.png` is now used only by the local test server)
 - `vendor/qrcode.js`
-- `js/`: `api.js`, `book.js`, `bookview.js`, `categories.js`, `config.js`, `cost.js`, `countries.js`, `flags.js`, `cover.js`, `crop.js`, `draft.js`, `editor.js`, `layout.js`, `login.js`, `people.js`, `pdfsize.js`, `photos.js`, `privacy.js`, `recipe.js`, `recipeform.js`, `report.js`, `submit.js`, `wikitree.js`
+- `js/`: `api.js`, `blocks.js`, `book.js`, `bookview.js`, `categories.js`, `config.js`, `cost.js`, `countries.js`, `flags.js`, `cover.js`, `crop.js`, `draft.js`, `editor.js`, `layout.js`, `login.js`, `people.js`, `pdfsize.js`, `photos.js`, `privacy.js`, `recipe.js`, `recipeform.js`, `report.js`, `submit.js`, `wikitree.js`
 
 Nothing else is uploaded. `apps-script/Code.gs` is pasted into Google Apps Script instead.
 
@@ -47,6 +47,17 @@ Nothing else is uploaded. `apps-script/Code.gs` is pasted into Google Apps Scrip
 - No email addresses are collected. Photos are redrawn in the browser, which removes location data.
 - The storage script cannot prove who is logged in. It records "logged in as", and editors check anything unusual.
 - The editor code is the only lock on the editors' page. Share it privately and change it in Script properties if it leaks. Everyone who can open the Drive folder can also read the submissions.
+
+## Page and length rules
+
+- Each recipe starts on a left page: the story first, then the recipe. Text that fits gets one page each, with slightly smaller words or photo if needed. Text that doesn't fit carries on to more pages at full size (`blocks.js` decides where to cut, `layout.js` measures).
+- A blank Notes page fills the gap when a recipe takes an odd number of pages.
+- The limits are in `LIMITS`, in both `app/js/recipe.js` and `apps-script/Code.gs`. They must match, and a test checks it. The storage script refuses text over a limit and never cuts it.
+- Deploy the script first when raising a limit.
+
+## Reading a family tree
+
+To suggest the relationship, the page reads the member's nearest ancestors, at most 100 people at a time. Going further back takes a click on "Look further back", up to 12 generations.
 
 ## Photos
 
@@ -106,6 +117,10 @@ Not confirmed yet:
 - One interior layout, with an inside margin that suits books up to 700 pages (about 330 recipes). Standard color stops at 600 pages and hardcover at 550.
 - Roboto covers Latin, Greek, and Cyrillic letters. Other alphabets fall back to a computer font; check those pages.
 - The editors' page loads every photo when building, so a large book takes several minutes.
+
+## License
+
+MIT. See `LICENSE`. The recipes, stories, and photos members send are not part of this repository or covered by its license.
 
 ## Credits
 

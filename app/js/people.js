@@ -2,7 +2,7 @@
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-export const isWikiTreeId = (s) => /^[\p{L}][\p{L}\p{M}\p{N}_'’. -]*-\d+$/u.test(String(s ?? '').trim());
+export const isWikiTreeId = (s) => /^'?\p{L}[\p{L}\p{M}\p{N}_'’. -]*-\d+$/u.test(String(s ?? '').trim());
 
 /** Accepts "Smith-1", "Smith-1 " or a full profile address and returns the ID with underscores for spaces. */
 export function cleanWikiTreeId(input) {
@@ -11,7 +11,7 @@ export function cleanWikiTreeId(input) {
   if (fromUrl) {
     try { s = decodeURIComponent(fromUrl[1]); } catch { s = fromUrl[1]; }
   }
-  s = s.replace(/ /g, '_').replace(/\/+$/, '');
+  s = s.replace(/ /g, '_').replace(/\/+$/, '').replace(/^[’‘]/, "'"); // "'t_Hart-1" starts with a plain apostrophe
   return s ? s[0].toLocaleUpperCase() + s.slice(1) : '';
 }
 
@@ -46,6 +46,22 @@ export function birthYear(p) {
   if (d) return Number(d.y);
   const m = String(p?.BirthDateDecade ?? '').match(/^(\d{4})s$/);
   return m ? Number(m[1]) : null;
+}
+
+/** The latest year someone may have been born: "1920s" could be 1929. */
+export function latestBirthYear(p) {
+  const year = birthYear(p);
+  return year && !parts(p?.BirthDate) ? year + 9 : year;
+}
+
+/** Where `word` last stands in `text` as a whole word or words (never inside a longer one), or -1. */
+export function lastWholeWord(text, word) {
+  if (!word) return -1;
+  const letter = /[\p{L}\p{M}\p{N}]/u;
+  for (let at = text.lastIndexOf(word); at >= 0; at = at ? text.lastIndexOf(word, at - 1) : -1) {
+    if (!letter.test(text[at - 1] ?? '') && !letter.test(text[at + word.length] ?? '')) return at;
+  }
+  return -1;
 }
 
 /** "the 1940s", or "" when WikiTree gives no year or decade. */

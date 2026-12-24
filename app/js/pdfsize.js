@@ -12,7 +12,7 @@ export function exactPageSize(bytes, width, height) {
   let changed = 0;
   for (const match of text.matchAll(/\/MediaBox\s*\[([^\]]*)\]/g)) {
     const box = match[1].trim().split(/\s+/).map(Number);
-    if (box.length !== 4 || Math.abs(box[2] - want[0]) > 1.5 || Math.abs(box[3] - want[1]) > 1.5) {
+    if (box.length !== 4 || Math.abs(box[2] - want[0]) > 2 || Math.abs(box[3] - want[1]) > 2) {
       throw new Error(`That PDF has a page ${(box[2] / 72).toFixed(3)} by ${(box[3] / 72).toFixed(3)} inches, not ${width} by ${height}. Save it again with Margins set to None.`);
     }
     found += 1;

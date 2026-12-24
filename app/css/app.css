@@ -48,6 +48,7 @@ a:visited { color: #800080; }
 .fit.no { background: #ffeeee; }
 .fit.warn { background: #ffee99; }
 .app-footer { padding: 1.25rem 1rem; text-align: center; font-size: 0.85rem; color: #666; }
+.app-footer a:link { color: #006400; }
 .queue { font-size: 0.9rem; }
 .queue tbody tr { cursor: pointer; }
 .flag { display: inline-block; margin: 0 0.2rem 0.2rem 0; padding: 0 0.45rem; border-radius: 999px; background: #ffee99; font-size: 0.75rem; }

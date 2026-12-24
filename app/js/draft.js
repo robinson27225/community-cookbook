@@ -21,9 +21,11 @@ function run(mode, action) {
   });
 }
 
-export const loadDraft = () => run('readonly', (s) => s.get('current'));
-export const saveDraft = (draft) => run('readwrite', (s) => s.put(draft, 'current'));
-export const clearDraft = () => run('readwrite', (s) => s.delete('current'));
+export const loadDraft = (key = 'current') => run('readonly', (s) => s.get(key));
+export const saveDraft = (draft, key = 'current') => run('readwrite', (s) => s.put(draft, key));
+export const clearDraft = (key = 'current') => run('readwrite', (s) => s.delete(key));
+/** Where a member's unsent form waits while someone else is logged in on this browser. */
+export const asideKey = (name) => `aside:${name}`;
 
 export function remember(key, value) {
   try {

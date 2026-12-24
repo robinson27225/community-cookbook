@@ -9,7 +9,7 @@ export function loadBackend({ today = '2026-12-10', opens = '2026-12-07', closes
   const folders = new Map(); // id -> { name, parent }
   const sheets = new Map(); // id -> rows
   const props = new Map();
-  const state = { today, sleeps: 0, locked: false, errors: [] };
+  const state = { today, sleeps: 0, locked: false, errors: [], flushes: 0 };
   const ID = () => randomUUID();
 
   const blobOf = (file) => ({
@@ -53,6 +53,7 @@ export function loadBackend({ today = '2026-12-10', opens = '2026-12-07', closes
       getFileById: fileHandle,
     },
     SpreadsheetApp: {
+      flush: () => { if (!state.locked) throw new Error('flush after the lock was released'); state.flushes += 1; },
       create: (name) => { const id = ID(); sheets.set(id, []); files.set(id, { name, bytes: Buffer.alloc(0), folder: 'root' }); return { getId: () => id, getSheets: () => [sheetHandle(id)] }; },
       openById: (id) => ({ getSheets: () => [sheetHandle(id)] }),
     },

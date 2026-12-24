@@ -64,6 +64,7 @@
 .page figure.place-bottom { margin: 0.1in auto 0; }
 .page .story-text p + p { margin-top: 0.07in; }
 
+.page .continued-title { margin-bottom: 0.1in; padding-bottom: 0.04in; border-bottom: 0.75pt solid #8fc641; font-size: 9pt; font-weight: 700; color: #25422d; overflow-wrap: anywhere; }
 .page .recipe-title { margin-bottom: 0.04in; padding-bottom: 0.05in; border-bottom: 2pt solid #fcb815; font-size: 15pt; line-height: 1.2; color: #25422d; overflow-wrap: anywhere; }
 .page .yield { font-size: 9pt; font-style: italic; }
 .page h4 { margin: 0.12in 0 0.05in; font-size: 10pt; letter-spacing: 0.08em; text-transform: uppercase; color: #25422d; }
@@ -75,6 +76,9 @@
 .page .directions li { margin-bottom: 0.04in; padding-left: 0.22in; text-indent: -0.22in; overflow-wrap: anywhere; counter-increment: step; }
 .page .directions li::before { content: counter(step) "."; display: inline-block; width: 0.22in; text-indent: 0; }
 .page li.subhead { margin-top: 0.03in; font-weight: 700; }
+/* The rest of a step that began on the page before: lined up with the others, with no number. */
+.page .directions li.carried { counter-increment: none; text-indent: 0; }
+.page .directions li.carried::before { content: none; }
 /* Each list line sits wholly beside a photo or below it, so numbers and hanging indents never touch the picture. */
 .page .flow li { display: flow-root; }
 .page .directions li.subhead { counter-increment: none; padding-left: 0; text-indent: 0; }

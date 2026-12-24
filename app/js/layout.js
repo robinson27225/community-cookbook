@@ -1,5 +1,7 @@
-// The two printed pages for one recipe. The preview on screen and the printed book use exactly this.
-import { chapterOf, creditName, placeOf, sizeOf, withoutBullet, isHeading, MIN_PHOTO_SIZE } from './recipe.js';
+// The printed pages for one recipe: one for the story and one for the recipe, and more when the words need them.
+// The preview on screen and the printed book use exactly this.
+import { chapterOf, creditName, placeOf, sizeOf, MIN_PHOTO_SIZE } from './recipe.js';
+import { storyBlocks, recipeBlocks, countUnits, cutBlocks, tidyCut } from './blocks.js';
 import { isFlagCode, countryName, flagUri } from './countries.js';
 
 export const BODY_SIZES = [10.5, 10, 9.5]; // points: text steps down a little before it counts as too long
@@ -78,9 +80,19 @@ const fact = (label, date, place) => {
   return value ? el('p', 'who-fact', `${label}: ${value}`) : null;
 };
 
-export function storyPage(sub, { number = 0, side = 'left' } = {}) {
+/** The small heading on a page that carries on from the one before. */
+const continued = (sub) => el('p', 'continued-title', `${sub.recipe.title || 'Recipe title'} (continued)`);
+
+/** `part` is the words for this page and whether it is the first of its kind; without one, everything goes on it. */
+export function storyPage(sub, { number = 0, side = 'left', part = { blocks: storyBlocks(sub), first: true } } = {}) {
   const { recipe: r, ancestor: a, contributor: c } = sub;
   const { section, body } = page(side, 'story', number);
+  const story = el('div', 'story-text');
+  for (const block of part.blocks) story.append(el('p', '', block.text));
+  if (!part.first) {
+    body.append(continued(sub), flowArea([story], null));
+    return section;
+  }
   body.append(el('p', 'kicker', chapterOf(sub)));
   body.append(el('h2', 'title', r.title || 'Recipe title'));
   body.append(el('p', 'by', `Shared by ${creditName(c) || '…'}`));
@@ -107,41 +119,44 @@ export function storyPage(sub, { number = 0, side = 'left' } = {}) {
   }
   body.append(who);
 
-  const story = el('div', 'story-text');
-  for (const paragraph of String(r.story || 'The story behind the recipe appears here.').split(/\n+/)) {
-    if (paragraph.trim()) story.append(el('p', '', paragraph.trim()));
-  }
   body.append(flowArea([story], sub.photos.find((p) => p.slot === 'story')));
   return section;
 }
 
-function recipeList(tag, className, lines, tidy) {
-  const list = el(tag, className);
-  for (const raw of lines) {
-    const line = tidy(raw);
-    if (line) list.append(el('li', isHeading(line) ? 'subhead' : '', line));
+/** Blocks in a row of the same kind make one list. A page that starts part way through carries on the numbering. */
+function recipeParts(blocks, columns) {
+  const parts = [];
+  let list = null;
+  for (const block of blocks) {
+    if (block.kind === 'heading') { parts.push(el('h4', '', block.text)); list = null; continue; }
+    if (block.kind === 'source') { parts.push(el('p', 'source', block.text)); list = null; continue; }
+    if (list?.kind !== block.kind) {
+      const steps = block.kind === 'step';
+      list = { kind: block.kind, node: el(steps ? 'ol' : 'ul', steps ? 'directions' : columns ? 'ingredients columns' : 'ingredients') };
+      if (steps) {
+        const next = blocks.slice(blocks.indexOf(block)).find((b) => b.kind === 'step' && b.number && !b.carried);
+        if (next) list.node.style.counterReset = `step ${next.number - 1}`;
+      }
+      parts.push(list.node);
+    }
+    list.node.append(el('li', block.subhead ? 'subhead' : block.carried ? 'carried' : '', block.text));
   }
-  return list;
+  return parts;
 }
 
-export function recipePage(sub, { number = 0, side = 'right' } = {}) {
+export function recipePage(sub, { number = 0, side = 'right', part = { blocks: recipeBlocks(sub), first: true } } = {}) {
   const r = sub.recipe;
   const { section, body } = page(side, 'recipe', number);
-  body.append(el('h3', 'recipe-title', r.title || 'Recipe title'));
-  if (r.yield) body.append(el('p', 'yield', `Makes: ${r.yield}`));
-
-  const photo = sub.photos.find((p) => p.slot === 'dish');
+  const photo = part.first ? sub.photos.find((p) => p.slot === 'dish') : null;
+  if (part.first) {
+    body.append(el('h3', 'recipe-title', r.title || 'Recipe title'));
+    if (r.yield) body.append(el('p', 'yield', `Makes: ${r.yield}`));
+  } else {
+    body.append(continued(sub));
+  }
   const beside = photo?.data && /left|right/.test(placeOf(photo));
-  const items = r.ingredients.length ? r.ingredients : ['One ingredient on each line'];
-  const columns = !beside && items.length >= 8 && items.every((l) => l.length <= 30);
-  const parts = [
-    el('h4', '', 'Ingredients'),
-    recipeList('ul', columns ? 'ingredients columns' : 'ingredients', items, withoutBullet),
-    el('h4', '', 'Directions'),
-    recipeList('ol', 'directions', r.directions.length ? r.directions : ['One step on each line'], (l) => withoutBullet(l).replace(/^\d+[.)]\s+/, '')),
-  ];
-  if (r.source) parts.push(el('p', 'source', `Source: ${r.source}`));
-  body.append(flowArea(parts, photo));
+  const columns = !beside && r.ingredients.length >= 8 && r.ingredients.every((l) => l.length <= 30);
+  body.append(flowArea(recipeParts(part.blocks, columns), photo));
   return section;
 }
 
@@ -234,6 +249,76 @@ export async function fontsReady(root) {
   const faces = ['400', 'italic 400', '500', '700', 'italic 700'];
   await Promise.all(faces.map((face) => document.fonts.load(`${face} 10pt Roboto`, text).catch(() => {})));
   await document.fonts.ready;
+}
+
+/** Does this page hold its words at full text size, with an automatic photo no smaller than is comfortable? */
+function fitsComfortably(section) {
+  const body = section.querySelector('.page-body');
+  const flow = section.querySelector('.flow');
+  const figure = flow.querySelector(':scope > .photo');
+  section.style.setProperty('--body-size', `${BODY_SIZES[0]}pt`);
+  if (figure) arrange(flow, figure, Number(figure.dataset.size) || COMFORTABLE_PHOTO);
+  return Math.max(body.scrollHeight - body.clientHeight, usedHeight(flow) - flow.clientHeight) <= 1;
+}
+
+/**
+ * Share the story, or the recipe, over as many pages as it needs. One page is always tried first, with smaller text
+ * and a smaller automatic photo. Only when that is not enough do the words carry on to further pages, at full size.
+ */
+async function sharePages(stage, sub, make, blocks) {
+  const trial = (part) => { const section = make(sub, { part }); stage.append(section); return section; };
+  const whole = trial({ blocks, first: true });
+  await fontsReady(whole);
+  await imagesReady(whole);
+  const { fits } = fitPage(whole);
+  const hasPhoto = Boolean(whole.querySelector('.photo'));
+  whole.remove();
+  if (fits) return [{ blocks, first: true }];
+
+  const parts = [];
+  let rest = blocks;
+  while (rest.length) {
+    const first = !parts.length;
+    const holds = (units) => {
+      const section = trial({ blocks: cutBlocks(rest, units)[0], first });
+      const ok = fitsComfortably(section);
+      section.remove();
+      return ok;
+    };
+    let low = 0;
+    let high = countUnits(rest);
+    if (holds(high)) { parts.push({ blocks: rest, first }); break; }
+    while (low < high - 1) {
+      const middle = Math.floor((low + high) / 2);
+      if (holds(middle)) low = middle;
+      else high = middle;
+    }
+    // A big photo may fill the first page. Otherwise at least one word goes on each page, so this always ends.
+    const [here, later] = low ? tidyCut(rest, low) : first && hasPhoto ? [[], rest] : cutBlocks(rest, 1);
+    parts.push({ blocks: here, first });
+    rest = later;
+  }
+  return parts;
+}
+
+/** The words for each page of a recipe: { story: [part, ...], recipe: [part, ...] }. `stage` must be laid out (not hidden). */
+export async function shareRecipe(stage, sub) {
+  return {
+    story: await sharePages(stage, sub, storyPage, storyBlocks(sub)),
+    recipe: await sharePages(stage, sub, recipePage, recipeBlocks(sub)),
+  };
+}
+
+/** One recipe's finished pages, starting on a left page: [{ kind, section, fit }]. They are left in `stage`. */
+export async function recipePages(stage, sub) {
+  const { story, recipe } = await shareRecipe(stage, sub);
+  const list = [...story.map((part) => ({ kind: 'story', part })), ...recipe.map((part) => ({ kind: 'recipe', part }))];
+  const pages = list.map(({ kind, part }, i) => ({ kind, section: (kind === 'story' ? storyPage : recipePage)(sub, { part, side: i % 2 ? 'right' : 'left' }) }));
+  stage.append(...pages.map((p) => p.section));
+  await fontsReady(stage);
+  await imagesReady(stage);
+  for (const p of pages) p.fit = fitPage(p.section);
+  return pages;
 }
 
 /** Dots per inch each photo on a page will print at, keyed by slot. */

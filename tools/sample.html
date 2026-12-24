@@ -19,7 +19,7 @@
     // ?count=100 prints a whole book; ?cover=234 prints the cover for that many pages.
     import { planBook } from '/js/book.js';
     import { renderBook, setPrintSize, DEFAULT_SETTINGS } from '/js/bookview.js';
-    import { coverSize, renderCover } from '/js/cover.js';
+    import { coverSize, renderCover, printWidth } from '/js/cover.js';
     import { fictional } from '/tools/fictional.mjs';
     import { fontsReady, imagesReady } from '/js/layout.js';
 
@@ -42,7 +42,7 @@
 
     if (query.get('cover')) {
       const size = coverSize('paperback-premium', Number(query.get('cover')));
-      setPrintSize(size.width, size.height);
+      setPrintSize(printWidth(size.width), size.height);
       root.append(renderCover(settings, size));
       await fontsReady(root);
       await imagesReady(root);
