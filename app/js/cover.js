@@ -25,9 +25,12 @@ export function renderCover(settings, size) {
   const back = node('div', 'back', settings.back);
   const front = node('div', 'front');
   const art = node('img', settings.art ? 'art' : 'logo');
-  art.src = settings.art || 'img/wikitree-logo.png';
+  art.src = settings.art || 'img/wikitree-emblem.png';
   art.alt = '';
-  front.append(art, node('h1', '', settings.title), node('p', '', settings.subtitle));
+  // The circle is its own element: rounding the picture itself would cut off the tips of the hill.
+  const disc = node('div', 'disc');
+  if (!settings.art) disc.append(art);
+  front.append(settings.art ? art : disc, node('h1', '', settings.title), node('p', '', settings.subtitle));
   const spine = node('div', 'spine');
   spine.style.left = `${0.125 + 6}in`;
   spine.style.width = `${size.spine}in`;

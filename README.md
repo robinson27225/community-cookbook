@@ -2,7 +2,7 @@
 
 Each WikiTree member shares one special recipe connected to an ancestor or relative. The team reviews the recipes, and the app turns them into a print-ready 6 × 9 book, two pages per recipe, for Amazon KDP.
 
-The idea is Chris Whitten's (24 November 2026). Version 0.3.2 was uploaded on 30 November 2026, with the storage script at 0.3.1. Version 0.3.3 was uploaded too (its files matched the live site on 2 December 2026). Version 0.4.0 (country flags) is live. Version 0.5.0 (progress bar toward 100 recipes, with a new storage script) was uploaded on 13 December 2026 (files and script checked against the live site). Version 0.5.1 (recipes close at 5 PM ET, with a new storage script) was uploaded on 15 December 2026 (files and script checked against the live site).
+The idea is Chris Whitten's (24 November 2026). Version 0.3.2 was uploaded on 30 November 2026, with the storage script at 0.3.1. Version 0.3.3 was uploaded too (its files matched the live site on 2 December 2026). Version 0.4.0 (country flags) is live. Version 0.5.0 (progress bar toward 100 recipes, with a new storage script) was uploaded on 13 December 2026 (files and script checked against the live site). Version 0.5.1 (recipes close at 5 PM ET, with a new storage script) was uploaded on 15 December 2026 (files and script checked against the live site). Version 0.5.2 (emblem without lettering on the cover and title page, app only) was uploaded on 23 December 2026 (files checked against the live site).
 
 ## The three parts
 
@@ -20,7 +20,7 @@ The whole contents of `app/` go to `apps/robinson27225/community-cookbook/`:
 
 - `index.html`, `editor.html`, `terms.html`
 - `css/app.css`, `css/book.css`
-- `img/`: `apple-touch-icon.png`, `icon-192.png`, `icon-32.png`, `wikitree-logo.png` (the book and cover)
+- `img/`: `apple-touch-icon.png`, `icon-192.png`, `icon-32.png`, `wikitree-emblem.png` (the cover and the title page inside the book; `wikitree-logo.png` is now used only by the local test server)
 - `vendor/qrcode.js`
 - `js/`: `api.js`, `book.js`, `bookview.js`, `categories.js`, `config.js`, `cost.js`, `countries.js`, `flags.js`, `cover.js`, `crop.js`, `draft.js`, `editor.js`, `layout.js`, `login.js`, `people.js`, `pdfsize.js`, `photos.js`, `privacy.js`, `recipe.js`, `recipeform.js`, `report.js`, `submit.js`, `wikitree.js`
 

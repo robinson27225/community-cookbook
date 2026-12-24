@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.2 (23 December 2026)
+
+App only. The storage script stays at 0.5.1.
+
+- The book cover and the title page inside use the WikiTree emblem without the word "WikiTree" under it, since the title already says it. The new picture is also large enough to print sharply. On the cover it sits on a white circle, so the green hill shows against the green background.
+
 ## 0.5.1 (15 December 2026)
 
 App and storage script. `Code.gs` moves to 0.5.1.

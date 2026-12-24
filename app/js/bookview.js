@@ -46,7 +46,7 @@ export function renderPage(p, settings) {
     case 'title': {
       const { section, body } = page(p.side, 'title-page', 0);
       const logo = el('img');
-      logo.src = 'img/wikitree-logo.png';
+      logo.src = 'img/wikitree-emblem.png';
       logo.alt = 'WikiTree';
       body.append(logo, el('h1', '', s.title), el('p', 'subtitle', s.subtitle));
       return section;

@@ -83,7 +83,7 @@
 
 /* Front matter, chapter openers, contents, and indexes */
 .page.title-page .page-body, .page.chapter-title .page-body { align-items: center; justify-content: center; text-align: center; }
-.page.title-page img { width: 2.4in; height: 2.4in; margin-bottom: 0.3in; }
+.page.title-page img { width: 2in; height: 2in; margin-bottom: 0.3in; }
 .page.title-page h1 { font-size: 30pt; line-height: 1.15; color: #25422d; }
 .page.title-page .subtitle { margin-top: 0.15in; font-size: 13pt; }
 .page.chapter-title h1 { padding: 0.25in 0; border-top: 3pt solid #8fc641; border-bottom: 3pt solid #fcb815; font-size: 26pt; line-height: 1.2; color: #25422d; align-self: stretch; }
@@ -107,7 +107,8 @@
 .cover h1, .cover .front p, .page.title-page h1, .page.title-page .subtitle { text-wrap: balance; }
 .cover .front, .cover .back, .cover .spine { position: absolute; top: 0; bottom: 0; }
 .cover .front { right: 0; width: 6.125in; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0.6in 0.65in 0.6in 0.5in; text-align: center; }
-.cover .front img.logo { width: 2.3in; height: 2.3in; }
+.cover .front .disc { width: 2.3in; height: 2.3in; padding: 0.2in; border-radius: 50%; background: #fff; }
+.cover .front img.logo { display: block; width: 1.9in; height: 1.9in; }
 .cover .front img.art { width: 100%; max-height: 3.4in; object-fit: cover; border: 3pt solid #fcb815; }
 .cover .front h1 { margin-top: 0.35in; font-size: 36pt; line-height: 1.1; color: #fcb815; }
 .cover .front p { margin-top: 0.15in; font-size: 15pt; }
