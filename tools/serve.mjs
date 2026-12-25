@@ -11,8 +11,9 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.json': 'application/json' };
 
 export function createServer({ today, onReport } = {}) {
-  // MOCK_TODAY=2027-02-01 npm run serve shows the closed state.
-  const backend = loadBackend({ today: today ?? process.env.MOCK_TODAY ?? '2026-12-10' });
+  // MOCK_TODAY=2027-02-01 npm run serve shows the closed state. With MOCK_CLOSES=2026-12-30 as well,
+  // MOCK_TODAY=2027-01-02 shows the week when only changes are open.
+  const backend = loadBackend({ today: today ?? process.env.MOCK_TODAY ?? '2026-12-10', closes: process.env.MOCK_CLOSES });
   const bodyOf = async (req) => {
     const parts = [];
     for await (const part of req) parts.push(part);

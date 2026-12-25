@@ -22,7 +22,7 @@ let sub = blankSubmission(EDITION);
 let ancestorId = '';
 let choices = { permission: false, include: {} };
 let info = null; // the looked-up profile; never saved anywhere
-let status = { open: false, message: '' };
+let status = { open: false, changesOpen: false, message: '', changesMessage: '', changesUntil: '' };
 let fitProblems = [];
 let lookUpTurn = 0;
 let suggested = '';
@@ -58,7 +58,8 @@ function changed() {
 function showProblems() {
   const list = [...problems(sub), ...fitProblems];
   if (info && cleanWikiTreeId($('Ancestor-id').value) !== ancestorId) list.unshift('Press “Look up” for the new ID you typed in step 2.');
-  if (!status.open && !$('Test-code').value) list.unshift(status.message);
+  const allowed = revising ? status.changesOpen : status.open;
+  if (!allowed && !$('Test-code').value) list.unshift(revising ? status.changesMessage : status.message);
   $('Problems').textContent = '';
   $('Problems').append(...list.map((text) => el('li', '', text)));
   $('Send').disabled = sending || list.length > 0;
@@ -348,8 +349,8 @@ function showSent(lead = '') {
   if (!sent.length) return;
   box.textContent = '';
   if (lead) box.append(el('div', 'fw-bold', lead));
-  const canChange = status.open || $('Test-code').value;
-  box.append(el('div', '', `${sent.length === 1 ? 'This recipe is' : 'These recipes are'} saved with the cookbook team.${canChange ? ' You can make changes from this browser until recipes close.' : ''}`));
+  const canChange = status.changesOpen || $('Test-code').value;
+  box.append(el('div', '', `${sent.length === 1 ? 'This recipe is' : 'These recipes are'} saved with the cookbook team.${canChange ? ` You can make changes from this browser until ${status.changesUntil || 'recipes close'}.` : ''}`));
   for (const entry of sent) {
     const line = el('div', 'd-flex flex-wrap gap-2 align-items-center mt-2', `“${entry.title}”`);
     if (canChange) {
@@ -441,17 +442,22 @@ async function readStatus() {
   try {
     const answer = await backend.call('status');
     const open = answer.open;
+    // A storage script from before 0.5.4 has one closing date for everything.
+    const changesOpen = answer.changesOpen ?? open;
+    const changesClose = answer.changesClose ?? answer.closes;
+    const later = changesClose > answer.closes;
+    const changesUntil = `${niceDate(changesClose)} at 5 PM ET`;
     const text = open
-      ? `Recipes are open until ${niceDate(answer.closes)} at 5 PM ET. One recipe for each member, and the first edition is planned for ${RECIPE_CAP}.`
+      ? `Recipes are open until ${niceDate(answer.closes)} at 5 PM ET. One recipe for each member, and the first edition is planned for ${RECIPE_CAP}.${later ? ` Once you have sent yours, you can change it until ${changesUntil}.` : ''}`
       : answer.early
         ? `Recipes open on ${niceDate(answer.opens)}. You can prepare yours now: it is kept in this browser.`
-        : `Recipes for the ${EDITION} edition closed on ${niceDate(answer.closes)} at 5 PM ET.`;
-    status = { open, message: open ? '' : text };
+        : `Recipes for the ${EDITION} edition closed on ${niceDate(answer.closes)} at 5 PM ET.${later && changesOpen ? ` If you sent one, you can change it until ${changesUntil}, in the browser you sent it from.` : ''}`;
+    status = { open, changesOpen, message: open ? '' : text, changesMessage: answer.early ? text : `Changes closed on ${changesUntil}.`, changesUntil };
     showProgress(answer.received);
     banner.className = `banner ${open ? 'green' : 'gold'}`;
     banner.textContent = text;
   } catch (error) {
-    status = { open: false, message: error.message };
+    status = { open: false, changesOpen: false, message: error.message, changesMessage: error.message, changesUntil: '' };
     banner.className = 'banner red';
     banner.textContent = error.message;
   }

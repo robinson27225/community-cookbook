@@ -11,13 +11,14 @@
 var FOLDER_ID = '1VJ7oTwLepaoCOWBCIdNo5gm9kRuqQY4z'; // the team folder "community-cookbook"
 var SHEET_NAME = 'Cookbook submissions';
 var TIME_ZONE = 'America/New_York';
-var CLOSING_TIME = '17:00'; // Eastern, on the CLOSES date; the submit page says "5 PM ET" (app/js/submit.js)
+var CLOSING_TIME = '17:00'; // Eastern, on the CLOSES and CHANGES_CLOSE dates; the submit page says "5 PM ET" (app/js/submit.js)
+var CHANGES_CLOSE = '2027-01-06'; // last day for members to change a recipe already sent; a CHANGES_CLOSE script property replaces it. Also in app/terms.html
 var COLUMNS = ['id', 'created', 'updated', 'status', 'contributorId', 'title', 'category', 'version', 'fileId', 'folderId', 'tokenHash', 'notes', 'data'];
 var STATUSES = ['new', 'needs changes', 'approved', 'excluded'];
 var MAX_REQUEST = 14000000;
 var MAX_PHOTO_BYTES = 5000000;
 var PHOTO_PLACES = ['top-left', 'top-right', 'top', 'bottom-left', 'bottom-right', 'bottom'];
-var SCRIPT_VERSION = '0.5.3';
+var SCRIPT_VERSION = '0.5.4';
 var TERMS_VERSION = '2026-11-30.2'; // must match app/js/recipe.js; change both with app/terms.html
 // The most each part of a recipe may hold. Must match LIMITS in app/js/recipe.js (a test compares them).
 var LIMITS = { title: 70, story: 4000, yield: 60, ingredients: 60, ingredientLine: 200, directions: 6000, directionLines: 100, source: 200, caption: 90, credit: 160, relationship: 60, name: 150 };
@@ -39,7 +40,7 @@ function setup() {
   if (!props.getProperty('CLOSES')) props.setProperty('CLOSES', '2027-01-10');
   if (!props.getProperty('EDITOR_CODE')) props.setProperty('EDITOR_CODE', Utilities.getUuid().replace(/-/g, '').slice(0, 16));
   Logger.log('Editor code (keep it private): ' + props.getProperty('EDITOR_CODE'));
-  Logger.log('Recipes open ' + props.getProperty('OPENS') + ' to ' + props.getProperty('CLOSES') + ' at ' + CLOSING_TIME + ' (Eastern). Change OPENS and CLOSES under Project Settings > Script properties.');
+  Logger.log('Recipes open ' + props.getProperty('OPENS') + ' to ' + props.getProperty('CLOSES') + ' at ' + CLOSING_TIME + ' (Eastern). Members can change a recipe already sent until ' + changesClose_(props.getProperty('CLOSES')) + '. Change OPENS, CLOSES, and CHANGES_CLOSE under Project Settings > Script properties.');
 }
 
 function doGet() {
@@ -88,12 +89,20 @@ function prop_(name) {
   return value;
 }
 
+/** Changes never close before new recipes do. */
+function changesClose_(closes) {
+  var changes = PropertiesService.getScriptProperties().getProperty('CHANGES_CLOSE') || CHANGES_CLOSE;
+  return changes > closes ? changes : closes;
+}
+
 function status_() {
   var now = Utilities.formatDate(new Date(), TIME_ZONE, 'yyyy-MM-dd HH:mm');
   var today = now.slice(0, 10);
   var opens = prop_('OPENS');
   var closes = prop_('CLOSES');
-  return { ok: true, open: today >= opens && now < closes + ' ' + CLOSING_TIME, early: today < opens, opens: opens, closes: closes, version: SCRIPT_VERSION };
+  var changesClose = changesClose_(closes);
+  var before = function (date) { return today >= opens && now < date + ' ' + CLOSING_TIME; };
+  return { ok: true, open: before(closes), changesOpen: before(changesClose), early: today < opens, opens: opens, closes: closes, changesClose: changesClose, version: SCRIPT_VERSION };
 }
 
 /** The status plus how many recipes count toward the goal: all but the excluded ones. Only the number is given out. */
@@ -341,7 +350,9 @@ function sameId_(a, b) {
 function submit_(body) {
   if (body.trap) fail_('That could not be sent.', 'invalid');
   var teamTest = isEditor_(body.code);
-  if (!status_().open && !teamTest) fail_('Recipes are not being accepted right now.', 'closed');
+  var now = status_();
+  // A change needs the id and the token of a recipe already here (findMine_ below), so it can't let a new one in.
+  if (!(body.id ? now.changesOpen : now.open) && !teamTest) fail_(body.id ? 'Changes are not being accepted right now.' : 'Recipes are not being accepted right now.', 'closed');
   var sub = clean_(body.submission);
   require_(sub);
   sub.agreedAt = new Date().toISOString();

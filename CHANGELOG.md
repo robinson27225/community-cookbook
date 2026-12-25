@@ -1,8 +1,16 @@
 # Changelog
 
-## 0.5.3 (app uploaded 24 December 2026; storage script not live yet)
+## 0.5.4 (24 December 2026)
 
-App and storage script. `Code.gs` moves to 0.5.3. The live script still answered as 0.5.1 when checked on 24 December 2026, so its changes below start once it is deployed.
+App and storage script. `Code.gs` moves to 0.5.4.
+
+- Members can change a recipe they have already sent until 6 January 2027 at 5 PM ET. New recipes still close on 30 December 2026 at 5 PM ET.
+- The submit page gives both dates. After new recipes close, "Load it to make changes" keeps working until the later date.
+- The contributor terms give the later date for changes. Nothing else in them changed, so their version stays the same and members don't need to agree again.
+
+## 0.5.3 (24 December 2026)
+
+App and storage script. `Code.gs` moves to 0.5.3. The app and the script both went live on 24 December 2026.
 
 Longer recipes
 

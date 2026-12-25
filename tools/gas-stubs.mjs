@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import vm from 'node:vm';
 
-export function loadBackend({ today = '2026-12-10', opens = '2026-12-07', closes = '2027-01-10', code = 'test-editor-code' } = {}) {
+export function loadBackend({ today = '2026-12-10', opens = '2026-12-07', closes = '2027-01-10', changesClose = '', code = 'test-editor-code' } = {}) {
   const files = new Map(); // id -> { name, bytes, folder }
   const folders = new Map(); // id -> { name, parent }
   const sheets = new Map(); // id -> rows
@@ -74,6 +74,7 @@ export function loadBackend({ today = '2026-12-10', opens = '2026-12-07', closes
 
   props.set('OPENS', opens);
   props.set('CLOSES', closes);
+  if (changesClose) props.set('CHANGES_CLOSE', changesClose);
   props.set('EDITOR_CODE', code);
   context.setup();
 

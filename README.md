@@ -2,7 +2,7 @@
 
 Each WikiTree member shares one special recipe connected to an ancestor or relative. The team reviews the recipes, and the app turns them into a print-ready 6 × 9 book, usually two pages per recipe, for Amazon KDP.
 
-The idea is Chris Whitten's (24 November 2026). Version 0.3.2 was uploaded on 30 November 2026, with the storage script at 0.3.1. Version 0.3.3 was uploaded too (its files matched the live site on 2 December 2026). Version 0.4.0 (country flags) is live. Version 0.5.0 (progress bar toward 100 recipes, with a new storage script) was uploaded on 13 December 2026 (files and script checked against the live site). Version 0.5.1 (recipes close at 5 PM ET, with a new storage script) was uploaded on 15 December 2026 (files and script checked against the live site). Version 0.5.2 (emblem without lettering on the cover and title page, app only) was uploaded on 23 December 2026 (files checked against the live site). Version 0.5.3 (longer recipes and the code review fixes, with a new storage script): the app was uploaded on 24 December 2026 (files checked against the live site), and the new storage script is not live yet (it still answered as 0.5.1 that day).
+The idea is Chris Whitten's (24 November 2026). Version 0.3.2 was uploaded on 30 November 2026, with the storage script at 0.3.1. Version 0.3.3 was uploaded too (its files matched the live site on 2 December 2026). Version 0.4.0 (country flags) is live. Version 0.5.0 (progress bar toward 100 recipes, with a new storage script) was uploaded on 13 December 2026 (files and script checked against the live site). Version 0.5.1 (recipes close at 5 PM ET, with a new storage script) was uploaded on 15 December 2026 (files and script checked against the live site). Version 0.5.2 (emblem without lettering on the cover and title page, app only) was uploaded on 23 December 2026 (files checked against the live site). Version 0.5.3 (longer recipes and the code review fixes, with a new storage script): the app was uploaded and the script deployed on 24 December 2026 (files and script checked against the live site). Version 0.5.4 (a later date for changes, with a new storage script) was deployed and uploaded on 24 December 2026 (script checked against the live site).
 
 ## The three parts
 
@@ -79,7 +79,7 @@ Each recipe takes up to two photos, one per page.
 
 `app/js/config.js`: `LIVE_SCRIPT_URL` (the web app address from Google), version, edition year, book title, and help page.
 
-Script properties in Apps Script: `OPENS` and `CLOSES` (dates, Eastern time; recipes close at 5 PM on the `CLOSES` date, set by `CLOSING_TIME` in `Code.gs`), and `EDITOR_CODE`.
+Script properties in Apps Script: `OPENS` and `CLOSES` (dates, Eastern time; recipes close at 5 PM on the `CLOSES` date, set by `CLOSING_TIME` in `Code.gs`), and `EDITOR_CODE`. Members can change a recipe already sent until 5 PM on the `CHANGES_CLOSE` date in `Code.gs` (6 January 2027). To move it, add a script property named `CHANGES_CLOSE` and change the date in `app/terms.html`.
 
 **Changing the contributor terms:** edit `app/terms.html` (and the permission boxes in `recipe.js` if they are affected), then change `TERMS_VERSION` in `app/js/recipe.js`, `apps-script/Code.gs`, and `tools/fictional.mjs`, and `TERMS_DATE` in `recipe.js`. The version is the date, with `.2`, `.3`, and so on for a later change the same day. Upload and deploy together. Members must tick the box again, and earlier recipes show "Agreed to earlier terms" to editors.
 
@@ -94,7 +94,7 @@ Script properties in Apps Script: `OPENS` and `CLOSES` (dates, Eastern time; rec
 
 Needs Node 22 or newer. No packages to install.
 
-- `npm run serve`: the app at http://localhost:8765/ with invented people and in-memory storage. Editor code `test-editor-code`. `MOCK_TODAY=2027-02-01 npm run serve` shows the closed state.
+- `npm run serve`: the app at http://localhost:8765/ with invented people and in-memory storage. Editor code `test-editor-code`. `MOCK_TODAY=2027-02-01 npm run serve` shows the closed state, and `MOCK_CLOSES=2026-12-30 MOCK_TODAY=2027-01-02 npm run serve` shows the week when only changes are open.
 - `npm test`
 - `npm run sample`: prints books of 50, 100, and 300 invented recipes to `samples/` and checks page count, page size, overflow, and fonts. Needs Chrome and an internet connection (for the Roboto font).
 - `node tools/check-editor-print.mjs`: prints the proof, interior, and cover from the editors' page.
