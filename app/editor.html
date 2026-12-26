@@ -53,15 +53,33 @@
 
     <section id="Recipes" hidden>
       <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
-        <label class="form-label mb-0" for="Filter">Show</label>
-        <select class="form-select w-auto" id="Filter"></select>
         <button type="button" class="btn btn-secondary btn-sm" id="Reload">Reload list</button>
-        <span id="Counts" class="small"></span>
+        <button type="button" class="btn btn-secondary btn-sm" id="Clear" hidden>Clear sort and filters</button>
+        <span id="Counts" class="small" role="status"></span>
       </div>
       <div class="banner red" id="Damaged" role="status" hidden></div>
       <div class="panel table-responsive">
         <table class="table table-hover queue mb-0">
-          <thead><tr><th>Recipe</th><th>Contributor</th><th>Relative</th><th>Chapter</th><th>Status</th><th>Check</th></tr></thead>
+          <thead>
+            <tr>
+              <th scope="col"><button type="button" class="sort" data-sort="recipe">Recipe</button></th>
+              <th scope="col"><button type="button" class="sort" data-sort="contributor">Contributor</button></th>
+              <th scope="col"><button type="button" class="sort" data-sort="relative">Relative</button></th>
+              <th scope="col"><button type="button" class="sort" data-sort="chapter">Chapter</button></th>
+              <th scope="col"><button type="button" class="sort" data-sort="status">Status</button></th>
+              <th scope="col"><button type="button" class="sort" data-sort="updated">Updated</button></th>
+              <th scope="col"><button type="button" class="sort" data-sort="check">Check</button></th>
+            </tr>
+            <tr class="filters">
+              <td><input class="form-control form-control-sm" type="search" data-filter="recipe" placeholder="Find" aria-label="Find recipe"></td>
+              <td><input class="form-control form-control-sm" type="search" data-filter="contributor" placeholder="Name or ID" aria-label="Find contributor"></td>
+              <td><input class="form-control form-control-sm" type="search" data-filter="relative" placeholder="Name or ID" aria-label="Find relative"></td>
+              <td><select class="form-select form-select-sm" data-filter="chapter" aria-label="Show chapter"></select></td>
+              <td><select class="form-select form-select-sm" data-filter="status" aria-label="Show status"></select></td>
+              <td></td>
+              <td><select class="form-select form-select-sm" data-filter="check" aria-label="Show check"></select></td>
+            </tr>
+          </thead>
           <tbody id="Queue"></tbody>
         </table>
       </div>

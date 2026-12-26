@@ -1,8 +1,23 @@
 # Changelog
 
+## 0.6.2 (not yet released)
+
+App only. The storage script stays at 0.6.0.
+
+- The editors' page shows how each member chose to be credited (name and WikiTree ID, ID only, or first name only), and an editor can change it if the member asks.
+
+## 0.6.1 (not yet released)
+
+App only. The storage script stays at 0.6.0.
+
+- On the editors' page, click a column heading to sort the recipe list. Click again to reverse it, and a third time to go back to the order the recipes arrived.
+- Each column has its own filter: type to find a recipe, contributor, or relative (names or WikiTree IDs), or choose a chapter, a status, or something to check. Filters work together.
+- A new Updated column shows when each recipe last changed.
+- The sort and filters stay in place through a reload. "Clear sort and filters" removes them.
+
 ## 0.6.0 (26 December 2026)
 
-App and storage script. `Code.gs` moves to 0.6.0. The script went live on 26 December 2026. The app upload is not confirmed yet.
+App and storage script. `Code.gs` moves to 0.6.0. The app and the script both went live on 26 December 2026, and Azure Robinson signed in with WikiTree on the live site.
 
 - The editors' page opens with a WikiTree sign-in instead of a shared code. The WikiTree Team can use it. It follows the sign-in in the Marathon Kit and the Challenge Kit.
 - WikiTree itself confirms who signed in, and the storage script checks the WikiTree ID against its list on every request. Taking someone off the list works straight away.

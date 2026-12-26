@@ -18,6 +18,7 @@ import { countryFromPlace, countryName, countryList, flagUri, isFlagCode, curren
 import { FLAGS } from '../app/js/flags.js';
 import { categorize } from '../app/js/categories.js';
 import { recipeBlocks, countUnits, tidyCut } from '../app/js/blocks.js';
+import { entries, filterEntries, sortEntries, nextSort, checksFound, NOTHING_TO_CHECK } from '../app/js/queue.js';
 import { PEOPLE, view, answer } from '../tools/mock-wikitree.mjs';
 import { fictional } from '../tools/fictional.mjs';
 
@@ -566,4 +567,44 @@ test('a cover of any page count can be given its exact size', () => {
     const wrote = Number(Buffer.from(out.bytes).toString('latin1').match(/0 0 ([\d.]+)/)[1]);
     assert.ok(Math.abs(wrote - width * 72) <= 0.051, `${pages} pages: ${wrote}`);
   }
+});
+
+test('the editors’ list sorts and filters by column', () => {
+  const make = (id, title, name, wtId, status, day, change = {}) => {
+    const submission = structuredClone(fictional(1)[0].submission);
+    Object.assign(submission.recipe, { title, category: change.category ?? 'Other' });
+    Object.assign(submission.contributor, { name, wtId, loggedInAs: wtId, credit: 'first' });
+    Object.assign(submission.ancestor, { name: change.relative ?? 'Nora Madeup', wtId: `Old-${id}` });
+    submission.photos = change.photo ? [{ slot: 'dish', dpi: 300 }] : [];
+    return { id, status, created: `2026-12-0${id}T00:00:00Z`, updated: `2026-12-${day}T00:00:00Z`, submission };
+  };
+  const list = entries([
+    make('1', 'Pagach', 'Zoë Vale', 'Vale-1', 'approved', '20', { category: 'Main Dishes', photo: true }),
+    make('2', 'apple Cake', 'Ann Lee', 'Lee-22', 'new', '24', { category: 'Cakes, Pies & Desserts', relative: 'Linnéa O’Dell' }),
+    make('3', 'Bread', 'Bo Lee', 'Lee-3', 'needs changes', '22', { category: 'Breads & Breakfast' }),
+  ]);
+  const ids = (l) => l.map((e) => e.row.id).join('');
+  const sorted = (key, down) => ids(sortEntries(list, { key, down }));
+  assert.equal(sorted('', false), '123');
+  assert.equal(sorted('recipe', false), '231');
+  assert.equal(sorted('recipe', true), '132');
+  assert.equal(sorted('chapter', false), '312', 'the book’s order');
+  assert.equal(sorted('status', false), '231', 'the order the work goes in');
+  assert.equal(sorted('updated', true), '231');
+  assert.equal(sorted('check', true), '231', 'ties stay in the order they arrived');
+  const found = (wanted) => ids(filterEntries(list, wanted));
+  assert.equal(found({}), '123');
+  assert.equal(found({ contributor: 'zoe' }), '1');
+  assert.equal(found({ contributor: 'LEE-' }), '23', 'an ID is found even when only a first name is shown');
+  assert.equal(found({ relative: "linnea o'dell" }), '2');
+  assert.equal(found({ contributor: 'lee', status: 'new' }), '2');
+  assert.equal(found({ check: 'No photo' }), '23');
+  assert.equal(found({ check: NOTHING_TO_CHECK }), '1');
+  assert.equal(found({ recipe: '  ' }), '123');
+  assert.deepEqual(checksFound(list), ['No photo']);
+  let now = { key: '', down: false };
+  now = nextSort(now, 'recipe'); assert.deepEqual(now, { key: 'recipe', down: false });
+  now = nextSort(now, 'recipe'); assert.deepEqual(now, { key: 'recipe', down: true });
+  now = nextSort(now, 'recipe'); assert.equal(now.key, '');
+  assert.deepEqual(nextSort(now, 'updated'), { key: 'updated', down: true }, 'newest first');
 });

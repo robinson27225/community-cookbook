@@ -1,7 +1,9 @@
 // The editors' page: review recipes, then build the book.
 import { VERSION } from './config.js';
 import { Backend, BackendError } from './api.js';
-import { flags, chapterOf, creditName, photosToSend, pastCap, RECIPE_CAP } from './recipe.js';
+import { photosToSend, RECIPE_CAP } from './recipe.js';
+import { entries, filterEntries, sortEntries, nextSort, checksFound, STATUSES, COLUMNS, NOTHING_TO_CHECK } from './queue.js';
+import { CATEGORIES } from './categories.js';
 import { PRINTABLE_TYPES } from './privacy.js';
 import { recipeFields, makePreview, debounce } from './recipeform.js';
 import { el, recipePages, shareRecipe, profileUrl } from './layout.js';
@@ -17,7 +19,6 @@ import { startLogin, cleanAddress } from './login.js';
 import { countryList, currentFlag } from './countries.js';
 
 const $ = (id) => document.getElementById(id);
-const STATUSES = ['new', 'needs changes', 'approved', 'excluded'];
 const backend = new Backend();
 const wt = new WikiTree();
 const photoCache = new Map();
@@ -83,42 +84,80 @@ const editFields = () => recipeFields($('Edit-recipe'), open.sub, changed, 'e', 
 
 // ---- the queue ----
 
-function ancestorCounts() {
-  const counts = new Map();
-  for (const r of rows) {
-    const id = r.submission.ancestor.wtId;
-    if (id && r.status !== 'excluded') counts.set(id, (counts.get(id) || 0) + 1);
-  }
-  return counts;
+const LIST_KEY = 'cookbook-editor-list'; // the sort and filters, kept in this tab through a reload
+let sort = { key: '', down: false };
+const filterBoxes = () => [...document.querySelectorAll('[data-filter]')];
+
+function readFilters() {
+  return Object.fromEntries(filterBoxes().map((box) => [box.dataset.filter, box.value]));
 }
 
+const shortDate = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+
 function drawQueue() {
-  const counts = ancestorCounts();
-  const late = pastCap(rows);
-  const want = $('Filter').value;
+  const all = entries(rows);
+  const checkBox = document.querySelector('[data-filter="check"]');
+  const want = checkBox.value;
+  // A chosen check stays on the list after the last recipe with it is fixed, so the filter never changes by itself.
+  const checks = checksFound(all);
+  if (want && want !== NOTHING_TO_CHECK && !checks.includes(want)) checks.push(want);
+  checkBox.replaceChildren(new Option('all', ''), new Option(NOTHING_TO_CHECK), ...checks.map((c) => new Option(c)));
+  checkBox.value = want;
+
+  const filters = readFilters();
+  const filtered = Object.values(filters).some((v) => v.trim());
+  const shown = sortEntries(filterEntries(all, filters), sort);
   $('Queue').textContent = '';
-  for (const row of rows.filter((r) => !want || r.status === want)) {
-    const s = row.submission;
+  for (const entry of shown) {
     const line = el('tr');
-    const title = el('button', 'btn btn-link p-0 text-start', s.recipe.title);
+    const title = el('button', 'btn btn-link p-0 text-start', entry.recipe);
     title.type = 'button';
     const first = el('td');
     first.append(title);
-    const checks = el('td');
-    for (const f of flags(s, { ancestorCounts: counts, overCap: late.has(row.id) })) checks.append(el('span', 'flag', f));
-    line.append(first, el('td', '', creditName(s.contributor)), el('td', '', s.ancestor.name || s.ancestor.relationship), el('td', '', chapterOf(s)), el('td', '', row.status), checks);
-    line.addEventListener('click', () => openRow(row));
+    const found = el('td');
+    for (const f of entry.check) found.append(el('span', 'flag', f));
+    line.append(first, el('td', '', entry.contributor), el('td', '', entry.relative), el('td', '', entry.chapter), el('td', '', entry.status), el('td', 'text-nowrap', shortDate(entry.updated)), found);
+    line.addEventListener('click', () => openRow(entry.row));
     $('Queue').append(line);
   }
-  if (!$('Queue').children.length) {
-    const cell = el('td', '', rows.length ? 'No recipes with that status.' : 'No recipes yet.');
-    cell.colSpan = 6;
+  if (!shown.length) {
+    const cell = el('td', '', rows.length ? 'No recipes match these filters.' : 'No recipes yet.');
+    cell.colSpan = COLUMNS.length;
     const line = el('tr');
     line.append(cell);
     $('Queue').append(line);
   }
+  for (const button of document.querySelectorAll('[data-sort]')) {
+    const on = button.dataset.sort === sort.key;
+    button.closest('th').setAttribute('aria-sort', on ? (sort.down ? 'descending' : 'ascending') : 'none');
+  }
+  $('Clear').hidden = !filtered && !sort.key;
   const received = rows.filter((r) => r.status !== 'excluded').length;
-  $('Counts').textContent = [`${received} of ${RECIPE_CAP} recipes`, ...STATUSES.map((s) => `${s}: ${rows.filter((r) => r.status === s).length}`)].join(' · ');
+  $('Counts').textContent = [...(filtered ? [`Showing ${shown.length} of ${rows.length}`] : []), `${received} of ${RECIPE_CAP} recipes`, ...STATUSES.map((s) => `${s}: ${rows.filter((r) => r.status === s).length}`)].join(' · ');
+  try { sessionStorage.setItem(LIST_KEY, JSON.stringify({ sort, filters })); } catch { /* start fresh next time */ }
+}
+
+function setUpList() {
+  const fill = (key, values) => document.querySelector(`[data-filter="${key}"]`).append(new Option('all', ''), ...values.map((v) => new Option(v)));
+  fill('chapter', CATEGORIES);
+  fill('status', STATUSES);
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(LIST_KEY) || 'null');
+    if (kept && COLUMNS.includes(kept.sort?.key)) sort = { key: kept.sort.key, down: Boolean(kept.sort.down) };
+    for (const box of filterBoxes()) {
+      const value = kept?.filters?.[box.dataset.filter];
+      if (!value) continue;
+      if (box.dataset.filter === 'check') box.append(new Option(value)); // the real choices come with the recipes
+      box.value = value;
+    }
+  } catch { /* start fresh */ }
+  for (const box of filterBoxes()) box.addEventListener('input', drawQueue);
+  for (const button of document.querySelectorAll('[data-sort]')) button.addEventListener('click', () => { sort = nextSort(sort, button.dataset.sort); drawQueue(); });
+  $('Clear').addEventListener('click', () => {
+    for (const box of filterBoxes()) box.value = '';
+    sort = { key: '', down: false };
+    drawQueue();
+  });
 }
 
 async function loadList() {
@@ -144,6 +183,17 @@ function personFields(sub) {
     $('Person').append(box);
   };
   add(sub.contributor, 'name', 'Contributor name');
+  // The member chose this on the submit page.
+  const creditBox = el('div', 'col-sm-6');
+  const creditTitle = el('label', 'form-label', 'Credit in the book (the member’s choice)');
+  creditTitle.htmlFor = 'p-credit';
+  const creditPick = el('select', 'form-select form-select-sm');
+  creditPick.id = 'p-credit';
+  creditPick.append(...[['full', 'Name and WikiTree ID'], ['id', 'WikiTree ID only'], ['first', 'First name only']].map(([value, text]) => new Option(text, value)));
+  creditPick.value = sub.contributor.credit || 'full';
+  creditPick.addEventListener('change', () => { sub.contributor.credit = creditPick.value; changed(); });
+  creditBox.append(creditTitle, creditPick);
+  $('Person').append(creditBox);
   add(sub.ancestor, 'relationship', 'Relationship');
   add(sub.ancestor, 'name', 'Relative’s printed name');
   add(sub.ancestor, 'surname', 'Relative’s surname (files them in the index)');
@@ -215,7 +265,7 @@ async function save(event) {
   try {
     const answer = await call('save', { id: mine.id, version: mine.version, status, notes, submission: content });
     const row = rows.find((r) => r.id === mine.id);
-    if (row) Object.assign(row, { status, notes, version: answer.version, submission: answer.submission });
+    if (row) Object.assign(row, { updated: new Date().toISOString(), status, notes, version: answer.version, submission: answer.submission });
     Object.assign(mine, { status, notes, version: answer.version });
     unsaved = false;
     drawQueue();
@@ -533,7 +583,7 @@ async function begin() {
 
 function start() {
   $('Footer').textContent = `Version ${VERSION} · Created by Robinson-27225`;
-  for (const s of ['', ...STATUSES]) $('Filter').append(new Option(s || 'all', s));
+  setUpList();
   for (const s of STATUSES) $('Status-pick').append(new Option(s, s));
   for (const [key, f] of Object.entries(FORMATS)) $('Format').append(new Option(f.label, key));
   fillSettings(null);
@@ -542,7 +592,6 @@ function start() {
   $('Code-form').addEventListener('submit', useCode);
   $('Sign-out').addEventListener('click', signOut);
   $('Tabs').addEventListener('click', (e) => { if (e.target.dataset.tab) showTab(e.target.dataset.tab); });
-  $('Filter').addEventListener('change', drawQueue);
   $('Reload').addEventListener('click', () => loadList().then(() => say('')).catch((e) => say(e.message, 'red')));
   $('Edit').addEventListener('submit', save);
   $('Close').addEventListener('click', () => { if (!pending() || confirm('Close without saving your changes?')) closeRow(); });

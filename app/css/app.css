@@ -51,6 +51,12 @@ a:visited { color: #800080; }
 .app-footer a:link { color: #006400; }
 .queue { font-size: 0.9rem; }
 .queue tbody tr { cursor: pointer; }
+.queue .sort { padding: 0; border: 0; background: none; color: inherit; font-weight: 700; white-space: nowrap; }
+.queue .sort:hover { text-decoration: underline; }
+.queue .sort::after { content: '↕'; margin-left: 0.3em; opacity: 0.4; }
+.queue [aria-sort='ascending'] .sort::after { content: '▲'; opacity: 1; }
+.queue [aria-sort='descending'] .sort::after { content: '▼'; opacity: 1; }
+.queue .filters td { min-width: 7rem; }
 .flag { display: inline-block; margin: 0 0.2rem 0.2rem 0; padding: 0 0.45rem; border-radius: 999px; background: #ffee99; font-size: 0.75rem; }
 .cost-table td, .cost-table th { text-align: right; }
 .cost-table td:first-child, .cost-table th:first-child { text-align: left; }
