@@ -207,6 +207,9 @@ test('login: the button posts to WikiTree with an appId and a return address', (
   assert.equal(inputs.action, 'clientLogin');
   assert.equal(inputs.appId, 'WikiTreeCookbook');
   assert.equal(inputs.returnURL, 'https://a.test/x');
+  let form;
+  startLogin({ doc: { ...doc, createElement: (tag) => { const made = doc.createElement(tag); if (tag === 'form') form = made; return made; } }, loc: { href: 'https://a.test/x' }, newTab: 'a-new-tab' });
+  assert.equal(form.target, 'a-new-tab', 'a new tab, when this one holds unsaved work');
   assert.equal(cleanAddress('https://a.test/?a=1&authcode=2'), 'https://a.test/?a=1');
 });
 

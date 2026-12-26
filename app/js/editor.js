@@ -1,6 +1,6 @@
 // The editors' page: review recipes, then build the book.
 import { VERSION } from './config.js';
-import { Backend } from './api.js';
+import { Backend, BackendError } from './api.js';
 import { flags, chapterOf, creditName, photosToSend, pastCap, RECIPE_CAP } from './recipe.js';
 import { PRINTABLE_TYPES } from './privacy.js';
 import { recipeFields, makePreview, debounce } from './recipeform.js';
@@ -13,6 +13,7 @@ import { permissionsCsv } from './report.js';
 import { preparePhoto } from './photos.js';
 import { exactPageSize } from './pdfsize.js';
 import { WikiTree } from './wikitree.js';
+import { startLogin, cleanAddress } from './login.js';
 import { countryList, currentFlag } from './countries.js';
 
 const $ = (id) => document.getElementById(id);
@@ -21,13 +22,16 @@ const backend = new Backend();
 const wt = new WikiTree();
 const photoCache = new Map();
 
-let code = '';
+let session = ''; // the sign-in the storage script gave this tab, after WikiTree confirmed who it is
+let member = ''; // their WikiTree ID
+let code = ''; // the backup editor code, used only without a sign-in
 let rows = [];
 let open = null; // the row being edited: { id, version, status, notes, sub }
 let built = null; // { plan, rows }
 let coverArt = '';
 let unsaved = false; // the recipe itself was edited (the status and notes are compared with the saved ones)
 let saving = false;
+let unsavedBook = false; // the book details were typed in and not saved
 let openTurn = 0;
 
 /** Anything on the form that a save would keep. */
@@ -43,7 +47,20 @@ function say(text, tone = 'gold') {
   $('Message').textContent = text;
 }
 
-const call = (action, payload = {}) => backend.call(action, { ...payload, code });
+async function call(action, payload = {}) {
+  const used = session || code;
+  if (!used) {
+    signedOut();
+    throw new BackendError('Your sign-in has ended. Please sign in again.', 'signed-out');
+  }
+  try {
+    return await backend.call(action, session ? { ...payload, session } : { ...payload, code });
+  } catch (error) {
+    // A late answer to an earlier sign-in must not end the one that replaced it.
+    if (['signed-out', 'bad-code'].includes(error.code) && used === (session || code)) signedOut();
+    throw error;
+  }
+}
 
 async function photoData(fileId) {
   if (!photoCache.has(fileId)) photoCache.set(fileId, (await call('photo', { fileId })).data);
@@ -393,21 +410,125 @@ function showTab(name) {
   $('print-root').hidden = $('cover-root').hidden = name !== 'Book';
 }
 
-async function signIn(event) {
-  event?.preventDefault();
-  code = $('Code').value.trim() || code;
+// ---- signing in ----
+
+const KEY = 'cookbook-editor-session'; // this tab only: closing it signs you out here
+const RETURN = 'cookbook-editor-return';
+let waiting = null; // the channel this tab listens on for a sign-in made in a new tab
+
+/** The recipes are on the page, so leaving it could lose something typed. */
+const opened = () => !$('Tabs').hidden;
+
+function remember(got) {
+  session = got?.session || '';
+  member = got?.id || '';
+  try {
+    if (session) sessionStorage.setItem(KEY, JSON.stringify({ session, id: member }));
+    else sessionStorage.removeItem(KEY);
+  } catch { /* ask again next time */ }
+}
+
+function showWho() {
+  $('Who').textContent = member ? `Signed in as ${member}` : 'Using the editor code';
+  $('Signed-in').hidden = false;
+}
+
+/** The sign-in ended. The page stays as it is, so nothing typed is lost. */
+function signedOut() {
+  remember(null);
+  code = '';
+  $('Signed-in').hidden = true;
+  $('Sign-in').hidden = false;
+  $('Sign-in').scrollIntoView({ block: 'center' });
+  $('Sign-in-note').textContent = opened() ? 'Your sign-in has ended, but your work is still on this page. Signing in opens a new tab. Once you’re signed in there, come back to this one and save.' : '';
+}
+
+function goSignIn() {
+  if (!opened()) { startLogin(); return; }
+  // The new tab starts with a copy of this tab's storage, so only it knows the channel's name. Other apps on the
+  // same server can't listen in.
+  const name = `cookbook-${crypto.randomUUID()}`;
+  waiting?.close();
+  waiting = new BroadcastChannel(name);
+  waiting.addEventListener('message', ({ data }) => { if (data?.session) { remember(data); signedInAgain(); } });
+  sessionStorage.setItem(RETURN, name);
+  startLogin({ newTab: name });
+}
+
+async function signOut() {
+  if ((pending() || unsavedBook) && !confirm('Sign out without saving your changes?')) return;
+  unsavedBook = false;
+  closeRow();
+  try { if (session) await backend.call('logout', { session }); } catch { /* it also ends by itself */ }
+  remember(null);
+  location.reload();
+}
+
+/** Opens the page's work with whichever way in we have. */
+async function openPage() {
   say('Opening…');
   try {
     await loadList();
-    try { sessionStorage.setItem('cookbook-editor', code); } catch { /* ask again next time */ }
     fillSettings((await call('settings')).settings);
     say('');
     $('Sign-in').hidden = true;
     $('Tabs').hidden = false;
+    showWho();
     showTab('Recipes');
   } catch (error) {
     say(error.message, 'red');
   }
+}
+
+async function useCode(event) {
+  event.preventDefault();
+  code = $('Code').value.trim();
+  remember(null);
+  if (!opened()) { openPage(); return; }
+  // Work is on the page: check the code without redrawing anything.
+  try {
+    await call('settings');
+    signedInAgain();
+  } catch (error) {
+    say(error.message, 'red');
+  }
+}
+
+function signedInAgain() {
+  waiting?.close();
+  waiting = null;
+  $('Sign-in').hidden = true;
+  showWho();
+  say('You are signed in again. Your work is still here: save it now.');
+}
+
+/** Coming back from WikiTree with a one-time code, or a sign-in kept from earlier in this tab. */
+async function begin() {
+  const authcode = new URL(location.href).searchParams.get('authcode');
+  if (authcode) {
+    history.replaceState(null, '', cleanAddress(location.href)); // the code works once
+    remember(null);
+    say('Signing in…');
+    try {
+      const got = await backend.call('login', { authcode });
+      remember(got);
+      const name = sessionStorage.getItem(RETURN);
+      if (name) {
+        new BroadcastChannel(name).postMessage({ session, id: member });
+        sessionStorage.removeItem(RETURN);
+      }
+    } catch (error) {
+      say(error.message, 'red');
+      return;
+    }
+  } else {
+    try {
+      const kept = JSON.parse(sessionStorage.getItem(KEY) || 'null');
+      session = kept?.session || '';
+      member = kept?.id || '';
+    } catch { /* sign in again */ }
+  }
+  if (session) await openPage();
 }
 
 function start() {
@@ -417,7 +538,9 @@ function start() {
   for (const [key, f] of Object.entries(FORMATS)) $('Format').append(new Option(f.label, key));
   fillSettings(null);
 
-  $('Sign-in').addEventListener('submit', signIn);
+  $('WikiTree-sign-in').addEventListener('click', goSignIn);
+  $('Code-form').addEventListener('submit', useCode);
+  $('Sign-out').addEventListener('click', signOut);
   $('Tabs').addEventListener('click', (e) => { if (e.target.dataset.tab) showTab(e.target.dataset.tab); });
   $('Filter').addEventListener('change', drawQueue);
   $('Reload').addEventListener('click', () => loadList().then(() => say('')).catch((e) => say(e.message, 'red')));
@@ -430,14 +553,17 @@ function start() {
   $('Format').addEventListener('change', () => { showCosts(); drawCover(); });
   $('Price').addEventListener('input', showCosts);
   $('Settings').addEventListener('input', debounce(drawCover, 300));
+  $('Settings').addEventListener('input', (e) => { if (e.target.type !== 'file') unsavedBook = true; });
   $('Settings').addEventListener('submit', async (e) => {
     e.preventDefault();
     $('Settings-result').textContent = 'Saving…';
     try {
       const { art, ...settings } = readSettings();
+      unsavedBook = false;
       await call('saveSettings', { settings });
       $('Settings-result').textContent = 'Saved. Build the book again to see changes inside it.';
     } catch (error) {
+      unsavedBook = true;
       $('Settings-result').textContent = error.message;
     }
   });
@@ -458,11 +584,11 @@ function start() {
     const size = built && coverSize($('Format').value, built.plan.total);
     if (size) fixSize($('Fix-cover'), size.width, size.height);
   });
-  window.addEventListener('beforeunload', (e) => { if (pending() || saving) e.preventDefault(); });
+  window.addEventListener('beforeunload', (e) => { if (pending() || saving || unsavedBook) e.preventDefault(); });
 
-  try { code = sessionStorage.getItem('cookbook-editor') || ''; } catch { code = ''; }
-  if (code) signIn();
-  if (!backend.ready) say('The storage address is not set yet (LIVE_SCRIPT_URL in js/config.js).', 'red');
+  try { sessionStorage.removeItem('cookbook-editor'); } catch { /* the code kept here before 0.6.0 */ }
+  if (backend.ready) begin();
+  else say('The storage address is not set yet (LIVE_SCRIPT_URL in js/config.js).', 'red');
 }
 
 start();

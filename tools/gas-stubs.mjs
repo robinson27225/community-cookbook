@@ -4,12 +4,13 @@ import { readFileSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import vm from 'node:vm';
 
-export function loadBackend({ today = '2026-12-10', opens = '2026-12-07', closes = '2027-01-10', changesClose = '', code = 'test-editor-code' } = {}) {
+export function loadBackend({ today = '2026-12-10', opens = '2026-12-07', closes = '2027-01-10', changesClose = '', code = 'test-editor-code', editors = '' } = {}) {
   const files = new Map(); // id -> { name, bytes, folder }
   const folders = new Map(); // id -> { name, parent }
   const sheets = new Map(); // id -> rows
   const props = new Map();
-  const state = { today, sleeps: 0, locked: false, errors: [], flushes: 0 };
+  const cache = new Map();
+  const state = { today, sleeps: 0, locked: false, errors: [], flushes: 0, asked: [], wikiTreeDown: false };
   const ID = () => randomUUID();
 
   const blobOf = (file) => ({
@@ -68,6 +69,17 @@ export function loadBackend({ today = '2026-12-10', opens = '2026-12-07', closes
       DigestAlgorithm: { SHA_256: 'sha256' },
       newBlob: (bytes, type, name) => ({ bytes, type, name }),
     },
+    CacheService: { getScriptCache: () => ({ get: (k) => cache.get(k) ?? null, put: (k, v, seconds) => { if (seconds > 21600) throw new Error('kept too long'); cache.set(k, v); }, remove: (k) => cache.delete(k) }) },
+    // The stand-in WikiTree: a one-time code is "code-" and the ID it belongs to, then "~" and a number to make another. Each works once.
+    UrlFetchApp: {
+      fetch: (url, { payload }) => {
+        state.asked.push({ url, ...payload });
+        const id = String(payload.authcode).match(/^code-(.+?)(~\d+)?$/)?.[1];
+        const used = state.asked.filter((a) => a.authcode === payload.authcode).length > 1;
+        const clientLogin = id && !used ? { result: 'Success', username: id, userid: '1' } : { result: 'Illegal' };
+        return { getResponseCode: () => (state.wikiTreeDown ? 503 : 200), getContentText: () => JSON.stringify({ clientLogin }) };
+      },
+    },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (text) => ({ text, setMimeType() { return this; } }) },
   });
   vm.runInContext(readFileSync(new URL('../apps-script/Code.gs', import.meta.url), 'utf8'), context, { filename: 'Code.gs' });
@@ -75,11 +87,12 @@ export function loadBackend({ today = '2026-12-10', opens = '2026-12-07', closes
   props.set('OPENS', opens);
   props.set('CLOSES', closes);
   if (changesClose) props.set('CHANGES_CLOSE', changesClose);
-  props.set('EDITOR_CODE', code);
+  if (code) props.set('EDITOR_CODE', code);
+  if (editors) props.set('EDITORS', editors);
   context.setup();
 
   return {
-    state, files, folders, sheets, props,
+    state, files, folders, sheets, props, cache,
     post: (body) => JSON.parse(context.doPost({ postData: { contents: typeof body === 'string' ? body : JSON.stringify(body) } }).text),
     get: () => JSON.parse(context.doGet().text),
   };

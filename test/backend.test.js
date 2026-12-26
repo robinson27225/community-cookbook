@@ -16,7 +16,7 @@ const send = (backend, submission, more = {}) => backend.post({ action: 'submit'
 
 test('open and closed follow the dates, and the team code can test while closed', () => {
   const early = loadBackend({ today: '2026-12-01' });
-  assert.deepEqual(early.get(), { ok: true, open: false, changesOpen: false, early: true, opens: '2026-12-07', closes: '2027-01-10', changesClose: '2027-01-10', version: '0.5.4', received: 0 });
+  assert.deepEqual(early.get(), { ok: true, open: false, changesOpen: false, early: true, opens: '2026-12-07', closes: '2027-01-10', changesClose: '2027-01-10', version: '0.6.0', received: 0 });
   assert.equal(send(early, recipe()).code, 'closed');
   assert.equal(send(early, recipe(), { code: 'wrong' }).code, 'closed');
   assert.ok(send(early, recipe(), { code: CODE }).ok);
@@ -190,6 +190,62 @@ test('editor actions need the code; saves make new versions and notice clashes',
   assert.equal(backend.post({ action: 'settings', code: CODE }).settings, null);
   assert.ok(backend.post({ action: 'saveSettings', code: CODE, settings: { title: 'Book', price: '12.5', art: 'x' } }).ok);
   assert.deepEqual(backend.post({ action: 'settings', code: CODE }).settings.price, 12.5);
+});
+
+const ACTIONS = ['list', 'photo', 'save', 'settings', 'saveSettings'];
+const enter = (backend, id, more = '') => backend.post({ action: 'login', authcode: `code-${id}${more}` });
+
+test('editors sign in with WikiTree, which says who they are', () => {
+  const backend = loadBackend();
+  const first = send(backend, recipe());
+  const got = enter(backend, 'Robinson-27225');
+  assert.equal(got.id, 'Robinson-27225');
+  const asked = backend.state.asked.at(-1);
+  assert.deepEqual({ url: asked.url, action: asked.action, appId: asked.appId }, { url: 'https://api.wikitree.com/api.php', action: 'clientLogin', appId: 'WikiTreeCookbook' });
+  const { session } = got;
+  assert.equal(backend.post({ action: 'list', session }).rows.length, 1);
+  assert.equal(backend.post({ action: 'save', session, id: first.id, version: 1, status: 'approved', notes: '' }).version, 2);
+  assert.equal(enter(backend, 'Robinson-27225').code, 'login', 'a one-time code works once');
+  assert.ok(backend.post({ action: 'logout', session }).ok);
+  for (const action of ACTIONS) assert.equal(backend.post({ action, session }).code, 'signed-out', action);
+});
+
+test('nobody else gets in: other members, made-up sign-ins, or a claimed ID', () => {
+  const backend = loadBackend();
+  const other = enter(backend, 'Someone-1');
+  assert.equal(other.code, 'not-editor');
+  assert.match(other.error, /Someone-1/);
+  assert.equal(other.session, undefined);
+  assert.equal(backend.cache.size, 0);
+  assert.equal(enter(backend, 'Robinson-272250').code, 'not-editor');
+  assert.equal(backend.post({ action: 'login', id: 'Robinson-27225' }).code, 'login');
+  assert.equal(backend.post({ action: 'login', authcode: 'made-up' }).code, 'login');
+  for (const action of ACTIONS) {
+    assert.equal(backend.post({ action, session: 'x'.repeat(72) }).code, 'signed-out', action);
+    assert.equal(backend.post({ action, session: 'Robinson-27225' }).code, 'signed-out', action);
+    assert.equal(backend.post({ action, session: { a: 1 } }).code, 'signed-out', action);
+    assert.equal(backend.post({ action, id: 'Robinson-27225' }).code, 'bad-code', action);
+  }
+  backend.state.wikiTreeDown = true;
+  assert.match(enter(backend, 'Whitten-1').error, /didn’t answer/);
+});
+
+test('editors can be added by a script property, and lose access as soon as they are taken off', () => {
+  const backend = loadBackend({ editors: 'Demo-Editor-3, De La Demo-4' });
+  const { session } = enter(backend, 'demo-editor-3');
+  assert.ok(enter(backend, 'De_La_Demo-4').ok, 'spaces and underscores are the same');
+  assert.ok(backend.post({ action: 'list', session }).ok);
+  backend.props.delete('EDITORS');
+  assert.equal(backend.post({ action: 'list', session }).code, 'signed-out');
+  assert.ok(enter(backend, 'Whitten-1').ok, 'the team list stays');
+});
+
+test('without an EDITOR_CODE property the backup code is off, and setup does not bring it back', () => {
+  const backend = loadBackend({ code: '' });
+  assert.equal(backend.props.has('EDITOR_CODE'), false);
+  for (const code of ['', 'null', 'undefined', CODE, null]) assert.equal(backend.post({ action: 'list', code }).code, 'bad-code');
+  assert.ok(send(backend, recipe()).ok, 'members can still send');
+  assert.ok(enter(backend, 'Whitten-1').ok);
 });
 
 test('the local server serves the app and stand-ins, and nothing outside it', async () => {

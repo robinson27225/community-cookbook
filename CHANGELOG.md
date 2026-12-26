@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0 (26 December 2026)
+
+App and storage script. `Code.gs` moves to 0.6.0. The script went live on 26 December 2026. The app upload is not confirmed yet.
+
+- The editors' page opens with a WikiTree sign-in instead of a shared code. The WikiTree Team can use it. It follows the sign-in in the Marathon Kit and the Challenge Kit.
+- WikiTree itself confirms who signed in, and the storage script checks the WikiTree ID against its list on every request. Taking someone off the list works straight away.
+- More editors can be added by WikiTree ID in a script property named `EDITORS`, without a new deployment.
+- If a sign-in ends while a recipe has unsaved changes, the changes stay on the page. The editor signs in again in a new tab, then saves.
+- The editor code still works as a backup, under "Use the editor code instead". Deleting the `EDITOR_CODE` script property turns it off.
+- The page shows who is signed in, with a Sign out button.
+
 ## 0.5.4 (24 December 2026)
 
 App and storage script. `Code.gs` moves to 0.5.4.

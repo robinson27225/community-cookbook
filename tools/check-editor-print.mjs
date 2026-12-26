@@ -25,7 +25,7 @@ try {
   await until('document.readyState === "complete" && document.getElementById("Format")?.options.length');
   // Catch the print call, so each button can be pressed as an editor would.
   await run('window.print = () => { window.printed = document.body.className; }');
-  await run('document.getElementById("Code").value = "test-editor-code"; document.getElementById("Sign-in").requestSubmit()');
+  await run('document.getElementById("Code").value = "test-editor-code"; document.getElementById("Code-form").requestSubmit()');
   await until('document.querySelectorAll("#Queue tr").length === 7');
 
   const printNow = async (label, width, height, pages) => {

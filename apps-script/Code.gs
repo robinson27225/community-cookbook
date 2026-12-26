@@ -1,8 +1,11 @@
 /**
  * WikiTree Community Cookbook: receives recipes and keeps them in the team's Drive folder.
  *
- * Setup (once): paste this file into a new Apps Script project, run `setup`, read the editor code in the log,
+ * Setup (once): paste this file into a new Apps Script project, run `setup` and allow access,
  * then Deploy > New deployment > Web app, "Execute as: Me", "Who has access: Anyone".
+ *
+ * Who can open the editors' page: the WikiTree IDs in EDITORS below, once WikiTree itself confirms the sign-in.
+ * To add someone without a new deployment, put their ID in a script property named EDITORS (commas between IDs).
  *
  * Nothing is ever overwritten: every change writes a new numbered file in that recipe's folder.
  * No email addresses are collected.
@@ -18,7 +21,12 @@ var STATUSES = ['new', 'needs changes', 'approved', 'excluded'];
 var MAX_REQUEST = 14000000;
 var MAX_PHOTO_BYTES = 5000000;
 var PHOTO_PLACES = ['top-left', 'top-right', 'top', 'bottom-left', 'bottom-right', 'bottom'];
-var SCRIPT_VERSION = '0.5.4';
+var SCRIPT_VERSION = '0.6.0';
+// The WikiTree Team, as in the Marathon Kit and the What's Happening Kit.
+var EDITORS = ['Bech-2', 'Brown-8212', 'Casey-1', 'Fiscus-32', 'Harris-5439', 'Ko-31', 'Langholf-2', 'Nelson-3486', 'Robinson-27225', 'Trtnik-2', 'Weatherall-96', 'Whitten-1'];
+var WT_API = 'https://api.wikitree.com/api.php';
+var WT_APP = 'WikiTreeCookbook';
+var SIGNED_IN_SECONDS = 21600; // six hours from the last request, the longest Google keeps it
 var TERMS_VERSION = '2026-11-30.2'; // must match app/js/recipe.js; change both with app/terms.html
 // The most each part of a recipe may hold. Must match LIMITS in app/js/recipe.js (a test compares them).
 var LIMITS = { title: 70, story: 4000, yield: 60, ingredients: 60, ingredientLine: 200, directions: 6000, directionLines: 100, source: 200, caption: 90, credit: 160, relationship: 60, name: 150 };
@@ -38,8 +46,16 @@ function setup() {
   if (!props.getProperty('EXPORTS_ID')) props.setProperty('EXPORTS_ID', folder.createFolder('exports').getId());
   if (!props.getProperty('OPENS')) props.setProperty('OPENS', '2026-12-07');
   if (!props.getProperty('CLOSES')) props.setProperty('CLOSES', '2027-01-10');
-  if (!props.getProperty('EDITOR_CODE')) props.setProperty('EDITOR_CODE', Utilities.getUuid().replace(/-/g, '').slice(0, 16));
-  Logger.log('Editor code (keep it private): ' + props.getProperty('EDITOR_CODE'));
+  // Editors sign in with WikiTree, so this script has to be allowed to ask WikiTree who they are.
+  var answers = 'no';
+  try {
+    if (askWikiTree_({ action: 'clientLogin', authcode: 'test' }).clientLogin) answers = 'yes';
+  } catch (error) {
+    answers = 'no (' + error.message + ')';
+  }
+  Logger.log('WikiTree answers this script: ' + answers);
+  Logger.log('Editors: ' + editors_().join(', '));
+  Logger.log('Backup editor code: ' + (props.getProperty('EDITOR_CODE') ? 'on (delete the EDITOR_CODE script property to turn it off)' : 'off'));
   Logger.log('Recipes open ' + props.getProperty('OPENS') + ' to ' + props.getProperty('CLOSES') + ' at ' + CLOSING_TIME + ' (Eastern). Members can change a recipe already sent until ' + changesClose_(props.getProperty('CLOSES')) + '. Change OPENS, CLOSES, and CHANGES_CLOSE under Project Settings > Script properties.');
 }
 
@@ -57,6 +73,8 @@ function doPost(e) {
       status: publicStatus_,
       submit: submit_,
       mine: mine_,
+      login: login_,
+      logout: logout_,
       list: editor_(list_),
       photo: editor_(photo_),
       save: editor_(save_),
@@ -116,13 +134,75 @@ function publicStatus_() {
   return status;
 }
 
+// ---- who is an editor ----
+
+function editors_() {
+  var added = PropertiesService.getScriptProperties().getProperty('EDITORS') || '';
+  return EDITORS.concat(added.split(/[,;\n]+/).map(function (id) { return id.trim(); }).filter(Boolean));
+}
+
+function onList_(id) {
+  return editors_().some(function (editor) { return sameId_(editor, id); });
+}
+
+function askWikiTree_(params) {
+  params.appId = WT_APP;
+  var res = UrlFetchApp.fetch(WT_API, { method: 'post', payload: params, muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) throw new Error('WikiTree answered ' + res.getResponseCode());
+  return JSON.parse(res.getContentText());
+}
+
+/** The page passes on the one-time code WikiTree gave the browser, and WikiTree itself says whose it is. */
+function login_(body) {
+  var authcode = String(body.authcode || '');
+  var again = 'The WikiTree sign-in didn’t work. Please try again.';
+  if (!/^[\w.~%+\/=-]{4,500}$/.test(authcode)) fail_(again, 'login');
+  var answer;
+  try {
+    answer = askWikiTree_({ action: 'clientLogin', authcode: authcode }).clientLogin || {};
+  } catch (error) {
+    console.error(error);
+    fail_('WikiTree didn’t answer. Please try signing in again in a minute.', 'login');
+  }
+  if (!/^success$/i.test(String(answer.result)) || !answer.username) fail_(again, 'login');
+  var id = String(answer.username);
+  if (!onList_(id)) fail_('You are signed in to WikiTree as ' + id + ', which is not on the cookbook’s list of editors. If it should be, ask Azure Robinson (Robinson-27225) to add you.', 'not-editor');
+  var session = Utilities.getUuid() + Utilities.getUuid();
+  CacheService.getScriptCache().put('editor:' + session, id, SIGNED_IN_SECONDS);
+  return { ok: true, session: session, id: id };
+}
+
+function sessionKey_(body) {
+  return /^[\w-]{20,100}$/.test(String(body.session || '')) ? 'editor:' + body.session : '';
+}
+
+function logout_(body) {
+  var key = sessionKey_(body);
+  if (key) CacheService.getScriptCache().remove(key);
+  return { ok: true };
+}
+
+/** Whose sign-in this is. The list is read each time, so taking someone off it works straight away. */
+function signedIn_(body) {
+  var key = sessionKey_(body);
+  var cache = CacheService.getScriptCache();
+  var id = key ? cache.get(key) : null;
+  if (!id || !onList_(id)) fail_('Your sign-in has ended. Please sign in again.', 'signed-out');
+  cache.put(key, id, SIGNED_IN_SECONDS);
+  return id;
+}
+
+/** The backup way in, and the team test on the submit page. Off when there is no EDITOR_CODE script property. */
 function isEditor_(code) {
-  return Boolean(code) && String(code) === prop_('EDITOR_CODE');
+  var right = PropertiesService.getScriptProperties().getProperty('EDITOR_CODE');
+  return Boolean(code) && Boolean(right) && String(code) === right;
 }
 
 function editor_(handler) {
   return function (body) {
-    if (!isEditor_(body.code)) {
+    if (body.session) {
+      signedIn_(body);
+    } else if (!isEditor_(body.code)) {
       Utilities.sleep(1500); // slow down guessing
       fail_('That editor code is not right.', 'bad-code');
     }

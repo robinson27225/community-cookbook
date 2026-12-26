@@ -2,14 +2,14 @@
 
 Each WikiTree member shares one special recipe connected to an ancestor or relative. The team reviews the recipes, and the app turns them into a print-ready 6 × 9 book, usually two pages per recipe, for Amazon KDP.
 
-The idea is Chris Whitten's (24 November 2026). Version 0.3.2 was uploaded on 30 November 2026, with the storage script at 0.3.1. Version 0.3.3 was uploaded too (its files matched the live site on 2 December 2026). Version 0.4.0 (country flags) is live. Version 0.5.0 (progress bar toward 100 recipes, with a new storage script) was uploaded on 13 December 2026 (files and script checked against the live site). Version 0.5.1 (recipes close at 5 PM ET, with a new storage script) was uploaded on 15 December 2026 (files and script checked against the live site). Version 0.5.2 (emblem without lettering on the cover and title page, app only) was uploaded on 23 December 2026 (files checked against the live site). Version 0.5.3 (longer recipes and the code review fixes, with a new storage script): the app was uploaded and the script deployed on 24 December 2026 (files and script checked against the live site). Version 0.5.4 (a later date for changes, with a new storage script) was deployed and uploaded on 24 December 2026 (script checked against the live site).
+The idea is Chris Whitten's (24 November 2026). Version 0.3.2 was uploaded on 30 November 2026, with the storage script at 0.3.1. Version 0.3.3 was uploaded too (its files matched the live site on 2 December 2026). Version 0.4.0 (country flags) is live. Version 0.5.0 (progress bar toward 100 recipes, with a new storage script) was uploaded on 13 December 2026 (files and script checked against the live site). Version 0.5.1 (recipes close at 5 PM ET, with a new storage script) was uploaded on 15 December 2026 (files and script checked against the live site). Version 0.5.2 (emblem without lettering on the cover and title page, app only) was uploaded on 23 December 2026 (files checked against the live site). Version 0.5.3 (longer recipes and the code review fixes, with a new storage script): the app was uploaded and the script deployed on 24 December 2026 (files and script checked against the live site). Version 0.5.4 (a later date for changes, with a new storage script) was deployed and uploaded on 24 December 2026 (script checked against the live site). Version 0.6.0 (editors sign in with WikiTree, with a new storage script): the script was deployed on 26 December 2026 (version checked against the live site); the app upload is not confirmed yet.
 
 ## The three parts
 
 | Part | File | Who uses it |
 |---|---|---|
 | Submit page | `app/index.html` | Members: look up a relative, type the recipe, watch the finished pages, send |
-| Editors' page | `app/editor.html` | The team, with the editor code: review, approve, build the book and cover |
+| Editors' page | `app/editor.html` | The WikiTree Team and added editors, signed in with WikiTree: review, approve, build the book and cover |
 | Storage | `apps-script/Code.gs` | A Google Apps Script that keeps everything in the team Drive folder `community-cookbook` |
 
 Setup and upload steps are in `~/code/docs/community-cookbook/deploy-steps.md`.
@@ -45,8 +45,9 @@ Nothing else is uploaded. `apps-script/Code.gs` is pasted into Google Apps Scrip
 - The storage script trusts the profile type the page sends. It can't ask WikiTree as the member.
 - The progress bar is public: the storage script gives out only the number of recipes that are not excluded.
 - No email addresses are collected. Photos are redrawn in the browser, which removes location data.
-- The storage script cannot prove who is logged in. It records "logged in as", and editors check anything unusual.
-- The editor code is the only lock on the editors' page. Share it privately and change it in Script properties if it leaks. Everyone who can open the Drive folder can also read the submissions.
+- For members sending a recipe, the storage script cannot prove who is logged in. It records "logged in as", and editors check anything unusual.
+- The editors' page opens for the WikiTree IDs in `EDITORS` in `Code.gs`, plus any in the `EDITORS` script property. WikiTree confirms the sign-in to the storage script, so the page can't claim to be someone else. A sign-in lasts six hours from the last request, in one browser tab.
+- The editor code is a backup way in, and unlocks the team test on the submit page (`#test`). Delete the `EDITOR_CODE` script property to turn it off. Everyone who can open the Drive folder can also read the submissions.
 
 ## Page and length rules
 
@@ -79,7 +80,7 @@ Each recipe takes up to two photos, one per page.
 
 `app/js/config.js`: `LIVE_SCRIPT_URL` (the web app address from Google), version, edition year, book title, and help page.
 
-Script properties in Apps Script: `OPENS` and `CLOSES` (dates, Eastern time; recipes close at 5 PM on the `CLOSES` date, set by `CLOSING_TIME` in `Code.gs`), and `EDITOR_CODE`. Members can change a recipe already sent until 5 PM on the `CHANGES_CLOSE` date in `Code.gs` (6 January 2027). To move it, add a script property named `CHANGES_CLOSE` and change the date in `app/terms.html`.
+Script properties in Apps Script: `OPENS` and `CLOSES` (dates, Eastern time; recipes close at 5 PM on the `CLOSES` date, set by `CLOSING_TIME` in `Code.gs`), `EDITORS` (optional: more editors' WikiTree IDs, with commas between them), and `EDITOR_CODE` (optional backup). Members can change a recipe already sent until 5 PM on the `CHANGES_CLOSE` date in `Code.gs` (6 January 2027). To move it, add a script property named `CHANGES_CLOSE` and change the date in `app/terms.html`.
 
 **Changing the contributor terms:** edit `app/terms.html` (and the permission boxes in `recipe.js` if they are affected), then change `TERMS_VERSION` in `app/js/recipe.js`, `apps-script/Code.gs`, and `tools/fictional.mjs`, and `TERMS_DATE` in `recipe.js`. The version is the date, with `.2`, `.3`, and so on for a later change the same day. Upload and deploy together. Members must tick the box again, and earlier recipes show "Agreed to earlier terms" to editors.
 
@@ -94,7 +95,7 @@ Script properties in Apps Script: `OPENS` and `CLOSES` (dates, Eastern time; rec
 
 Needs Node 22 or newer. No packages to install.
 
-- `npm run serve`: the app at http://localhost:8765/ with invented people and in-memory storage. Editor code `test-editor-code`. `MOCK_TODAY=2027-02-01 npm run serve` shows the closed state, and `MOCK_CLOSES=2026-12-30 MOCK_TODAY=2027-01-02 npm run serve` shows the week when only changes are open.
+- `npm run serve`: the app at http://localhost:8765/ with invented people and in-memory storage. On the editors' page, sign in as Demo-Editor-3 (the backup code is `test-editor-code`). `MOCK_TODAY=2027-02-01 npm run serve` shows the closed state, and `MOCK_CLOSES=2026-12-30 MOCK_TODAY=2027-01-02 npm run serve` shows the week when only changes are open.
 - `npm test`
 - `npm run sample`: prints books of 50, 100, and 300 invented recipes to `samples/` and checks page count, page size, overflow, and fonts. Needs Chrome and an internet connection (for the Roboto font).
 - `node tools/check-editor-print.mjs`: prints the proof, interior, and cover from the editors' page.

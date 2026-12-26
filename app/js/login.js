@@ -60,11 +60,12 @@ export async function checkLogin(wt, { doc = document, loc = location, hist = hi
   return { user: { name, id }, problem: '' };
 }
 
-/** Go to WikiTree to log in, and come back to this page. */
-export function startLogin({ doc = document, loc = location, apiUrl = API_URL } = {}) {
+/** Go to WikiTree to log in, and come back to this page (in a new tab of that name, when this one holds unsaved work). */
+export function startLogin({ doc = document, loc = location, apiUrl = API_URL, newTab = '' } = {}) {
   const form = doc.createElement('form');
   form.method = 'POST';
   form.action = apiUrl;
+  if (newTab) form.target = newTab;
   for (const [name, value] of [['appId', APP_ID], ['action', 'clientLogin'], ['returnURL', cleanAddress(loc.href)]]) {
     const input = doc.createElement('input');
     input.type = 'hidden';
