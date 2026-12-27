@@ -42,6 +42,8 @@ a:visited { color: #800080; }
 .page-slot { min-width: 0; }
 .page-frame { margin: 0 auto; overflow: hidden; box-shadow: 0 1px 8px rgba(0, 0, 0, 0.18); background: #fff; }
 .page-frame > .page { transform-origin: top left; }
+.answer, .sent-text { white-space: pre-line; overflow-wrap: anywhere; }
+.check-pages .preview { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); max-width: 1220px; }
 .preview-stage { position: absolute; left: -9999px; top: 0; visibility: hidden; }
 .fit { padding: 0.35rem 0.6rem; margin-bottom: 0.4rem; border-radius: 6px; font-size: 0.9rem; }
 .fit.yes { background: #eeffee; }
@@ -57,6 +59,20 @@ a:visited { color: #800080; }
 .queue [aria-sort='ascending'] .sort::after { content: '▲'; opacity: 1; }
 .queue [aria-sort='descending'] .sort::after { content: '▼'; opacity: 1; }
 .queue .filters td { min-width: 7rem; }
+.queue .sort:not([data-place=''])[data-place]::before { content: attr(data-place) '. '; }
+.sorts { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; }
+.sort-level { display: inline-flex; align-items: center; gap: 0.4rem; }
+.sort-level[hidden] { display: none; }
+.sort-level label { white-space: nowrap; }
+.sort-level .form-select { width: auto; }
+/* The status and Save stay in view while a recipe is edited. */
+.edit-bar { position: sticky; top: 0; z-index: 5; margin: -1rem -1rem 0.75rem; padding: 0.6rem 1rem; background: #fff; border-bottom: 2px solid var(--wt-green); border-radius: 8px 8px 0 0; }
+.edit-bar h2 { margin-bottom: 0.4rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.edit-bar .form-select { width: auto; min-width: 0; }
+#Save-result { overflow-wrap: anywhere; }
+#Save-result:not(:empty) { margin-top: 0.4rem; }
+#Edit :is(input, select, textarea, button) { scroll-margin: 8rem 0 1rem; }
+.to-top { position: fixed; right: 1rem; bottom: 1rem; z-index: 10; box-shadow: 0 1px 8px rgba(0, 0, 0, 0.35); }
 .flag { display: inline-block; margin: 0 0.2rem 0.2rem 0; padding: 0 0.45rem; border-radius: 999px; background: #ffee99; font-size: 0.75rem; }
 .cost-table td, .cost-table th { text-align: right; }
 .cost-table td:first-child, .cost-table th:first-child { text-align: left; }

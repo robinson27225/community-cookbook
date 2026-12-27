@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { formatDate, displayName, ancestorLabel, siblingLabel, relationshipFor, cleanWikiTreeId, isWikiTreeId } from '../app/js/people.js';
 import { classify, printableAncestor, isLiving } from '../app/js/privacy.js';
 import { checkLogin, startLogin, cleanAddress, COOKIE_NAME } from '../app/js/login.js';
-import { blankSubmission, problems, flags, creditName, lines, pastCap, progress, CONSENTS, TERMS_VERSION, RECIPE_CAP } from '../app/js/recipe.js';
+import { blankSubmission, problems, flags, creditName, lines, pastCap, progress, CONSENTS, TERMS_VERSION, RECIPE_CAP, startingCredit } from '../app/js/recipe.js';
 import { printCost, minimumPrice, royalty } from '../app/js/cost.js';
 import { coverSize, printWidth } from '../app/js/cover.js';
 import { planBook, placeKey, ancestorKey, CONTENTS_ROWS, INDEX_ROWS } from '../app/js/book.js';
@@ -18,7 +18,7 @@ import { countryFromPlace, countryName, countryList, flagUri, isFlagCode, curren
 import { FLAGS } from '../app/js/flags.js';
 import { categorize } from '../app/js/categories.js';
 import { recipeBlocks, countUnits, tidyCut } from '../app/js/blocks.js';
-import { entries, filterEntries, sortEntries, nextSort, checksFound, NOTHING_TO_CHECK } from '../app/js/queue.js';
+import { entries, filterEntries, sortEntries, nextSort, setSort, keptSort, checksFound, finalCheck, NOTHING_TO_CHECK } from '../app/js/queue.js';
 import { PEOPLE, view, answer } from '../tools/mock-wikitree.mjs';
 import { fictional } from '../tools/fictional.mjs';
 
@@ -386,6 +386,15 @@ test('a linked photo needs an owner, and is flagged for editors', () => {
   assert.ok(!problems(sub).some((p) => /who owns/.test(p)));
 });
 
+test('a photo credit starts as a family photo, never as the member, and a linked one starts empty', () => {
+  assert.equal(startingCredit(undefined, ''), 'Family photo collection');
+  assert.equal(startingCredit('  ', ''), 'Family photo collection');
+  assert.equal(startingCredit('Used with permission', ''), 'Used with permission');
+  assert.equal(startingCredit(undefined, 'https://www.wikitree.com/photo.php/a.jpg'), '');
+  assert.equal(startingCredit('Family photo collection', 'https://www.wikitree.com/photo.php/a.jpg'), '', 'a new link is asked about again');
+  assert.equal(startingCredit('Adams family collection', 'https://www.wikitree.com/photo.php/a.jpg'), 'Adams family collection');
+});
+
 test('profile photos are listed with full and small addresses, photos first', async () => {
   const wt = new WikiTree({ apiUrl: 'x', fetchImpl: async (_, o) => ({ ok: true, status: 200, json: async () => answer(Object.fromEntries(new URLSearchParams(o.body)), '') }) });
   const found = await wt.getPhotos('Demo-Public-4', false);
@@ -584,7 +593,7 @@ test('the editors’ list sorts and filters by column', () => {
     make('3', 'Bread', 'Bo Lee', 'Lee-3', 'needs changes', '22', { category: 'Breads & Breakfast' }),
   ]);
   const ids = (l) => l.map((e) => e.row.id).join('');
-  const sorted = (key, down) => ids(sortEntries(list, { key, down }));
+  const sorted = (key, down) => ids(sortEntries(list, key ? [{ key, down }] : []));
   assert.equal(sorted('', false), '123');
   assert.equal(sorted('recipe', false), '231');
   assert.equal(sorted('recipe', true), '132');
@@ -602,9 +611,53 @@ test('the editors’ list sorts and filters by column', () => {
   assert.equal(found({ check: NOTHING_TO_CHECK }), '1');
   assert.equal(found({ recipe: '  ' }), '123');
   assert.deepEqual(checksFound(list), ['No photo']);
-  let now = { key: '', down: false };
-  now = nextSort(now, 'recipe'); assert.deepEqual(now, { key: 'recipe', down: false });
-  now = nextSort(now, 'recipe'); assert.deepEqual(now, { key: 'recipe', down: true });
-  now = nextSort(now, 'recipe'); assert.equal(now.key, '');
-  assert.deepEqual(nextSort(now, 'updated'), { key: 'updated', down: true }, 'newest first');
+  let now = nextSort([], 'recipe'); assert.deepEqual(now, [{ key: 'recipe', down: false }]);
+  now = nextSort(now, 'recipe'); assert.deepEqual(now, [{ key: 'recipe', down: true }]);
+  now = nextSort(now, 'recipe'); assert.deepEqual(now, []);
+  assert.deepEqual(nextSort(now, 'updated'), [{ key: 'updated', down: true }], 'newest first');
+});
+
+test('the editors’ list sorts by one column, then by the next', () => {
+  const make = (id, title, status) => { const r = structuredClone(fictional(1)[0]); r.submission.recipe.title = title; return { ...r, id, status, created: `2026-12-0${id}T00:00:00Z` }; };
+  const list = entries([make('1', 'Pie', 'approved'), make('2', 'Stew', 'new'), make('3', 'Bread', 'approved'), make('4', 'Cake', 'new')]);
+  const ids = (sorts) => sortEntries(list, sorts).map((e) => e.row.id).join('');
+  const status = { key: 'status', down: false };
+  assert.equal(ids([status]), '2413');
+  assert.equal(ids([status, { key: 'recipe', down: false }]), '4231');
+  assert.equal(ids([status, { key: 'recipe', down: true }]), '2413');
+  assert.equal(ids([{ key: 'status', down: true }, { key: 'recipe', down: false }]), '3142');
+
+  const two = setSort(setSort([], 0, 'status'), 1, 'recipe');
+  assert.deepEqual(two.map((s) => s.key), ['status', 'recipe']);
+  assert.deepEqual(nextSort(two, 'recipe'), [status, { key: 'recipe', down: true }], 'a heading in the sort is turned around in place');
+  assert.deepEqual(nextSort(two, 'chapter').map((s) => s.key), ['chapter']);
+  assert.deepEqual(setSort(two, 0, 'recipe').map((s) => s.key), ['recipe'], 'a column is never used twice');
+  assert.deepEqual(setSort(two, 2, 'status').map((s) => s.key), ['recipe', 'status']);
+  assert.deepEqual(setSort(two, 0, '').map((s) => s.key), ['recipe']);
+
+  assert.deepEqual(keptSort({ key: 'recipe', down: true }), [{ key: 'recipe', down: true }], 'kept by 0.6.1');
+  assert.deepEqual(keptSort([status, status, { key: 'gone' }, null]), [status]);
+  assert.deepEqual(keptSort(undefined), []);
+});
+
+test('a "Note:" in the directions is not a step', () => {
+  const sub = structuredClone(fictional(1)[0].submission);
+  sub.recipe.directions = ['Mix.', 'Note: use a big bowl.', '2. NOTE: it is sticky.', 'Bake.', 'Notes:', 'Notice the color.', 'NOTE: DO NOT STIR'];
+  const steps = recipeBlocks(sub).filter((b) => b.kind === 'step');
+  assert.deepEqual(steps.map((b) => b.number ?? (b.note ? 'note' : 'heading')), [1, 'note', 'note', 2, 'heading', 3, 'note']);
+  assert.equal(steps[2].text, 'NOTE: it is sticky.');
+});
+
+test('the editors’ list shows what each member said in the final check, and never loses a correction', () => {
+  const fix = (version) => ({ ok: false, version });
+  const good = (version) => ({ ok: true, version });
+  const row = (id, answers, contentVersion) => { const r = structuredClone(fictional(1)[0]); return { ...r, id, created: `2026-12-1${id}T00:00:00Z`, answers, submission: { ...r.submission, contentVersion } }; };
+  const rows = [
+    row('1', undefined, 2), row('2', [fix(2), good(3)], 3), row('3', [fix(3)], 3), row('4', [good(3)], 4),
+    row('5', [fix(3), good(3)], 3), row('6', [fix(3), good(3)], 4), row('7', [fix(3)], 4),
+  ];
+  assert.deepEqual(rows.map(finalCheck), ['No answer', 'Looks good', 'Needs fixing', 'Looks good, edited since', 'Needs fixing', 'Needs fixing, edited since', 'Needs fixing, edited since']);
+  const list = entries(rows);
+  assert.deepEqual(filterEntries(list, { final: 'Needs fixing' }).map((e) => e.row.id), ['3', '5', '6', '7']);
+  assert.deepEqual(sortEntries(list, [{ key: 'final', down: true }]).map((e) => e.row.id), ['3', '5', '6', '7', '4', '2', '1']);
 });

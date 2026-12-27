@@ -1,12 +1,35 @@
 # Changelog
 
-## 0.6.2 (not yet released)
+## 0.7.1 (26 December 2026)
+
+App and storage script. Deploy `Code.gs` 0.7.1 before uploading the app.
+
+- On the editors' page, the status and Save sit together in a bar that stays in view while a recipe is edited, with the recipe's title and Close.
+- A "Top" button in the corner goes back to the top of the page.
+- The recipe list sorts by up to three columns: "Sort by", "then by", and "then by", each in either direction. The headings show 1, 2, and 3.
+- In the directions, a line that starts with "Note:" prints as a note without a number, and the steps around it keep counting.
+- An uploaded photo's credit starts as "Family photo collection". Buttons under every photo fill in that or "Used with permission". A photo from a link still starts empty, so its owner is named on purpose.
+- A correction from the final check stays on the list as "Needs fixing" even when a status change came between a member's answers.
+- "Copy final check link" is right as soon as a recipe is excluded or brought back.
+- A member credited by first name whose name is blank sees their WikiTree ID on the final check page, as the book prints it.
+
+## 0.7.0 (26 December 2026)
+
+App and storage script. Deploy `Code.gs` 0.7.0 before uploading the app.
+
+- The final check: before the book is printed, each member gets a private link to their finished pages, in any browser and without a sign-in. They choose "Looks good" or say what needs fixing.
+- An answer never changes a recipe, and approval never waits for one. Answers are kept in a new last column of the sheet, `finalCheck`.
+- The editors' list has a Final check column to sort and filter: No answer, Looks good, or Needs fixing, and if the recipe was edited since. Everything the member sent shows with the recipe.
+- "Download final check links" saves every link in one private file. "Copy final check link" copies one.
+- Answers close on 18 January 2027 at 5 PM ET. The pages can still be opened after that.
+
+## 0.6.2 (26 December 2026)
 
 App only. The storage script stays at 0.6.0.
 
 - The editors' page shows how each member chose to be credited (name and WikiTree ID, ID only, or first name only), and an editor can change it if the member asks.
 
-## 0.6.1 (not yet released)
+## 0.6.1 (26 December 2026)
 
 App only. The storage script stays at 0.6.0.
 

@@ -76,9 +76,10 @@
 .page .directions li { margin-bottom: 0.04in; padding-left: 0.22in; text-indent: -0.22in; overflow-wrap: anywhere; counter-increment: step; }
 .page .directions li::before { content: counter(step) "."; display: inline-block; width: 0.22in; text-indent: 0; }
 .page li.subhead { margin-top: 0.03in; font-weight: 700; }
-/* The rest of a step that began on the page before: lined up with the others, with no number. */
-.page .directions li.carried { counter-increment: none; text-indent: 0; }
-.page .directions li.carried::before { content: none; }
+/* A note, or the rest of a step that began on the page before: lined up with the others, with no number. */
+.page .directions li.carried, .page .directions li.note { counter-increment: none; text-indent: 0; }
+.page .directions li.carried::before, .page .directions li.note::before { content: none; }
+.page .directions li.note { font-style: italic; }
 /* Each list line sits wholly beside a photo or below it, so numbers and hanging indents never touch the picture. */
 .page .flow li { display: flow-root; }
 .page .directions li.subhead { counter-increment: none; padding-left: 0; text-indent: 0; }

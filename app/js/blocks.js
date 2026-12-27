@@ -1,6 +1,6 @@
 // The words of a story or recipe as a list of blocks, and where to cut that list when it needs another page.
 // No page and no network: safe to test on its own.
-import { withoutBullet, isHeading } from './recipe.js';
+import { withoutBullet, isHeading, isNote } from './recipe.js';
 
 const KEEP_TOGETHER = 500; // characters: a direction this short moves to the next page whole
 
@@ -21,7 +21,10 @@ export function recipeBlocks(sub) {
     .map((text) => ({ kind, text, subhead: isHeading(text) }));
   const steps = list('step', r.directions, 'One step on each line', (l) => withoutBullet(l).replace(/^\d+[.)]\s+/, ''));
   let number = 0;
-  for (const step of steps) if (!step.subhead) step.number = ++number;
+  for (const step of steps) {
+    if (isNote(step.text)) Object.assign(step, { note: true, subhead: false }); // even "NOTE: DO NOT STIR"
+    else if (!step.subhead) step.number = ++number;
+  }
   return [
     { kind: 'heading', text: 'Ingredients' },
     ...list('ingredient', r.ingredients, 'One ingredient on each line', withoutBullet),

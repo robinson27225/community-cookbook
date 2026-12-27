@@ -1,6 +1,6 @@
 // The recipe and photo fields, shared by the submit page and the editor page, and the live preview of the pages.
 import { CATEGORIES, categorize } from './categories.js';
-import { LIMITS, LOW_DPI, lines, PHOTO_PLACES, DEFAULT_PLACE, MIN_PHOTO_SIZE, placeOf, sizeOf, needsOwner } from './recipe.js';
+import { LIMITS, LOW_DPI, lines, PHOTO_PLACES, DEFAULT_PLACE, MIN_PHOTO_SIZE, placeOf, sizeOf, needsOwner, PHOTO_CREDITS, startingCredit } from './recipe.js';
 import { el, recipePages, printedDpi } from './layout.js';
 import { preparePhoto, cropPhoto, downloadPhoto, photoLink } from './photos.js';
 import { cropDialog } from './crop.js';
@@ -58,7 +58,7 @@ export function recipeFields(container, sub, changed, prefix = 'r', { listPhotos
   text('story', 'The story', LIMITS.story, 6, 'Who made it, when it was served, and what you remember. A photo shares the page with the words: about 330 words fit without one, and a longer story carries on to another page. Don’t name or describe any living person except yourself, and leave out sensitive details that shouldn’t be public.');
   text('yield', 'Makes (optional)', LIMITS.yield, 0, 'For example: 24 cookies, or serves 6.');
   text('ingredients', 'Ingredients', 0, 8, 'One on each line. End a line with a colon to make a small heading, such as “For the frosting:”.');
-  text('directions', 'Directions', LIMITS.directions, 8, 'One step on each line, in your own words. Long directions carry on to another page.');
+  text('directions', 'Directions', LIMITS.directions, 8, 'One step on each line, in your own words. Start a line with “Note:” for a note that isn’t a numbered step. Long directions carry on to another page.');
   text('source', 'Source (optional)', LIMITS.source, 0, 'For example: a handwritten card in your recipe box. Name no living person but yourself.');
 
   for (const [slot, label] of Object.entries(SLOTS)) container.append(photoField(sub, slot, label, changed, prefix, listPhotos));
@@ -81,7 +81,7 @@ function photoField(sub, slot, label, changed, prefix, listPhotos) {
     sub.photos.push({
       slot,
       caption: old?.caption || caption.slice(0, LIMITS.caption),
-      credit: old?.credit ?? '',
+      credit: startingCredit(old?.credit, sourceUrl),
       place: old?.place ?? DEFAULT_PLACE[slot],
       size: old?.size ?? 0,
       sourceUrl,
@@ -220,7 +220,7 @@ function photoField(sub, slot, label, changed, prefix, listPhotos) {
     for (const [key, name] of [['caption', 'Caption'], ['credit', photo.sourceUrl ? 'Owner or collection (needed for linked photos)' : 'Owner or collection']]) {
       const control = input(key === 'caption' ? LIMITS.caption : LIMITS.credit);
       control.value = photo[key];
-      const wrapper = field(`${prefix}-${key}-${slot}`, name, control, key === 'credit' ? 'Name no living person but yourself. If the owner is living, write “Used with permission”.' : '');
+      const wrapper = field(`${prefix}-${key}-${slot}`, name, control, key === 'credit' ? 'If the owner is living, use “Used with permission”. Name no living person.' : '');
       // Outline the owner box in red for as long as it is what stops the recipe being sent.
       const mark = () => {
         if (key !== 'credit') return;
@@ -236,6 +236,11 @@ function photoField(sub, slot, label, changed, prefix, listPhotos) {
       }
       control.addEventListener('input', () => { current()[key] = control.value; mark(); changed(); });
       mark();
+      if (key === 'credit') {
+        const usual = el('div', 'd-flex flex-wrap gap-2 mb-2');
+        usual.append(...PHOTO_CREDITS.map((words) => button(words, 'btn-secondary', () => { control.value = words; control.dispatchEvent(new Event('input', { bubbles: true })); })));
+        control.before(usual);
+      }
       box.append(wrapper);
     }
     if (photo.sourceUrl) {

@@ -139,7 +139,7 @@ function recipeParts(blocks, columns) {
       }
       parts.push(list.node);
     }
-    list.node.append(el('li', block.subhead ? 'subhead' : block.carried ? 'carried' : '', block.text));
+    list.node.append(el('li', block.subhead ? 'subhead' : block.note ? 'note' : block.carried ? 'carried' : '', block.text));
   }
   return parts;
 }

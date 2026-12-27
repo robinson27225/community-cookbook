@@ -2,7 +2,7 @@
 import { VERSION } from './config.js';
 import { Backend, BackendError } from './api.js';
 import { photosToSend, RECIPE_CAP } from './recipe.js';
-import { entries, filterEntries, sortEntries, nextSort, checksFound, STATUSES, COLUMNS, NOTHING_TO_CHECK } from './queue.js';
+import { entries, filterEntries, sortEntries, nextSort, setSort, keptSort, checksFound, finalCheck, FINAL, STATUSES, COLUMNS, DIRECTIONS, SORT_LEVELS, NOTHING_TO_CHECK } from './queue.js';
 import { CATEGORIES } from './categories.js';
 import { PRINTABLE_TYPES } from './privacy.js';
 import { recipeFields, makePreview, debounce } from './recipeform.js';
@@ -85,7 +85,7 @@ const editFields = () => recipeFields($('Edit-recipe'), open.sub, changed, 'e', 
 // ---- the queue ----
 
 const LIST_KEY = 'cookbook-editor-list'; // the sort and filters, kept in this tab through a reload
-let sort = { key: '', down: false };
+let sorts = []; // the columns to sort by, the most important first: { key, down }
 const filterBoxes = () => [...document.querySelectorAll('[data-filter]')];
 
 function readFilters() {
@@ -106,7 +106,7 @@ function drawQueue() {
 
   const filters = readFilters();
   const filtered = Object.values(filters).some((v) => v.trim());
-  const shown = sortEntries(filterEntries(all, filters), sort);
+  const shown = sortEntries(filterEntries(all, filters), sorts);
   $('Queue').textContent = '';
   for (const entry of shown) {
     const line = el('tr');
@@ -116,7 +116,7 @@ function drawQueue() {
     first.append(title);
     const found = el('td');
     for (const f of entry.check) found.append(el('span', 'flag', f));
-    line.append(first, el('td', '', entry.contributor), el('td', '', entry.relative), el('td', '', entry.chapter), el('td', '', entry.status), el('td', 'text-nowrap', shortDate(entry.updated)), found);
+    line.append(first, el('td', '', entry.contributor), el('td', '', entry.relative), el('td', '', entry.chapter), el('td', '', entry.status), el('td', 'text-nowrap', shortDate(entry.updated)), found, el('td', '', entry.final));
     line.addEventListener('click', () => openRow(entry.row));
     $('Queue').append(line);
   }
@@ -128,22 +128,59 @@ function drawQueue() {
     $('Queue').append(line);
   }
   for (const button of document.querySelectorAll('[data-sort]')) {
-    const on = button.dataset.sort === sort.key;
-    button.closest('th').setAttribute('aria-sort', on ? (sort.down ? 'descending' : 'ascending') : 'none');
+    const at = sorts.findIndex((s) => s.key === button.dataset.sort);
+    button.closest('th').setAttribute('aria-sort', at < 0 ? 'none' : sorts[at].down ? 'descending' : 'ascending');
+    button.dataset.place = at >= 0 && sorts.length > 1 ? at + 1 : '';
   }
-  $('Clear').hidden = !filtered && !sort.key;
+  drawSorts();
+  $('Clear').hidden = !filtered && !sorts.length;
   const received = rows.filter((r) => r.status !== 'excluded').length;
   $('Counts').textContent = [...(filtered ? [`Showing ${shown.length} of ${rows.length}`] : []), `${received} of ${RECIPE_CAP} recipes`, ...STATUSES.map((s) => `${s}: ${rows.filter((r) => r.status === s).length}`)].join(' · ');
-  try { sessionStorage.setItem(LIST_KEY, JSON.stringify({ sort, filters })); } catch { /* start fresh next time */ }
+  try { sessionStorage.setItem(LIST_KEY, JSON.stringify({ sorts, filters })); } catch { /* start fresh next time */ }
+}
+
+const columnName = (key) => document.querySelector(`[data-sort="${key}"]`).textContent;
+
+/** The "Sort by, then by" choices. They are made once and then only updated, so the keyboard keeps its place. */
+function setUpSorts() {
+  for (let level = 0; level < SORT_LEVELS; level += 1) {
+    const box = el('span', 'sort-level');
+    const label = el('label', 'small', level ? 'then by' : 'Sort by');
+    label.htmlFor = `Sort-${level}`;
+    const pick = el('select', 'form-select form-select-sm');
+    pick.id = `Sort-${level}`;
+    pick.append(new Option(level ? 'nothing more' : 'order they arrived', ''), ...COLUMNS.map((key) => new Option(columnName(key), key)));
+    pick.addEventListener('change', () => { sorts = setSort(sorts, level, pick.value); drawQueue(); });
+    const turn = el('button', 'btn btn-secondary btn-sm');
+    turn.type = 'button';
+    turn.id = `Sort-turn-${level}`;
+    turn.title = 'Turn this sort around';
+    turn.addEventListener('click', () => { sorts = sorts.map((s, i) => (i === level ? { ...s, down: !s.down } : s)); drawQueue(); });
+    box.append(label, pick, turn);
+    $('Sorts').append(box);
+  }
+}
+
+function drawSorts() {
+  for (let level = 0; level < SORT_LEVELS; level += 1) {
+    const now = sorts[level];
+    const turn = $(`Sort-turn-${level}`);
+    $(`Sort-${level}`).value = now?.key ?? '';
+    $(`Sort-${level}`).parentElement.hidden = level > sorts.length; // the next choice appears once this one is made
+    turn.hidden = !now;
+    turn.textContent = now ? DIRECTIONS[now.key][now.down ? 1 : 0] : '';
+  }
 }
 
 function setUpList() {
+  setUpSorts();
   const fill = (key, values) => document.querySelector(`[data-filter="${key}"]`).append(new Option('all', ''), ...values.map((v) => new Option(v)));
   fill('chapter', CATEGORIES);
   fill('status', STATUSES);
+  fill('final', FINAL);
   try {
     const kept = JSON.parse(sessionStorage.getItem(LIST_KEY) || 'null');
-    if (kept && COLUMNS.includes(kept.sort?.key)) sort = { key: kept.sort.key, down: Boolean(kept.sort.down) };
+    sorts = keptSort(kept?.sorts ?? kept?.sort); // one sort was kept before 0.7.1
     for (const box of filterBoxes()) {
       const value = kept?.filters?.[box.dataset.filter];
       if (!value) continue;
@@ -152,10 +189,10 @@ function setUpList() {
     }
   } catch { /* start fresh */ }
   for (const box of filterBoxes()) box.addEventListener('input', drawQueue);
-  for (const button of document.querySelectorAll('[data-sort]')) button.addEventListener('click', () => { sort = nextSort(sort, button.dataset.sort); drawQueue(); });
+  for (const button of document.querySelectorAll('[data-sort]')) button.addEventListener('click', () => { sorts = nextSort(sorts, button.dataset.sort); drawQueue(); });
   $('Clear').addEventListener('click', () => {
     for (const box of filterBoxes()) box.value = '';
-    sort = { key: '', down: false };
+    sorts = [];
     drawQueue();
   });
 }
@@ -167,6 +204,46 @@ async function loadList() {
   const damaged = answer.damaged ?? [];
   $('Damaged').hidden = !damaged.length;
   $('Damaged').textContent = damaged.length ? `Not shown, because their row in the sheet is damaged: ${damaged.map((d) => `row ${d.line} (${d.title || 'no title'}, ${d.contributorId || 'no ID'})`).join('; ')}. The numbered files in Drive are safe.` : '';
+}
+
+// ---- the final check ----
+
+/** A member's private link. The key comes after the #, which browsers never send to a server. */
+const checkLink = (row) => (row.checkKey ? `${new URL('check.html', location.href.split(/[?#]/)[0])}#${row.id}.${row.checkKey}` : '');
+
+async function downloadLinks() {
+  try {
+    await loadList(); // a recipe that arrived since the page was opened must not be missed
+    const list = rows.filter(checkLink).map((r) => ({ wtId: r.submission.contributor.wtId, name: r.submission.contributor.name, title: r.submission.recipe.title, status: r.status, link: checkLink(r) }));
+    if (!list.length) throw new Error('There are no links yet.');
+    download(new Blob([JSON.stringify(list, null, 1)], { type: 'application/json' }), 'cookbook-final-check-links.json');
+    say(`Links for ${list.length} ${list.length === 1 ? 'recipe' : 'recipes'} are in your downloads. Each link opens that member’s pages without a sign-in, so keep the file private.${$('Damaged').hidden ? '' : ' Recipes with a damaged row are not in it.'}`);
+  } catch (error) {
+    say(error.message, 'red');
+  }
+}
+
+async function copyLink() {
+  const row = rows.find((r) => r.id === open.id);
+  const link = row && checkLink(row);
+  const result = $('Save-result');
+  if (!link) { result.textContent = 'An excluded recipe has no link.'; return; }
+  const title = row.submission.recipe.title;
+  try {
+    await navigator.clipboard.writeText(link);
+    if (open?.id === row.id) result.textContent = `The private link for “${title}” is copied. It opens the pages as last saved.`;
+  } catch {
+    if (open?.id === row.id) result.textContent = `Copy this private link for “${title}”: ${link}`;
+  }
+}
+
+function showAnswer(row) {
+  const answers = row.answers ?? [];
+  $('Answer').hidden = !answers.length;
+  if (!answers.length) return;
+  const now = finalCheck(row);
+  $('Answer').className = `banner answer ${now === 'Looks good' ? 'green' : 'gold'}`;
+  $('Answer').textContent = [`Final check: ${now.toLowerCase()}.`, ...answers.map((a) => `${shortDate(a.at)}: ${a.ok ? 'Looks good.' : a.text}`)].join('\n');
 }
 
 function personFields(sub) {
@@ -231,6 +308,7 @@ async function openRow(row) {
     $('Edit-title').textContent = sub.recipe.title;
     $('Status-pick').value = status;
     $('Notes').value = notes;
+    showAnswer(row);
     $('Draft-box').hidden = true;
     $('Save-result').textContent = '';
     personFields(sub);
@@ -265,9 +343,10 @@ async function save(event) {
   try {
     const answer = await call('save', { id: mine.id, version: mine.version, status, notes, submission: content });
     const row = rows.find((r) => r.id === mine.id);
-    if (row) Object.assign(row, { updated: new Date().toISOString(), status, notes, version: answer.version, submission: answer.submission });
+    if (row) Object.assign(row, { updated: new Date().toISOString(), status, notes, version: answer.version, checkKey: answer.checkKey, submission: answer.submission });
     Object.assign(mine, { status, notes, version: answer.version });
     unsaved = false;
+    if (row) showAnswer(row);
     drawQueue();
     mine.sub = await withPhotos(answer.submission);
     personFields(mine.sub);
@@ -593,9 +672,15 @@ function start() {
   $('Sign-out').addEventListener('click', signOut);
   $('Tabs').addEventListener('click', (e) => { if (e.target.dataset.tab) showTab(e.target.dataset.tab); });
   $('Reload').addEventListener('click', () => loadList().then(() => say('')).catch((e) => say(e.message, 'red')));
+  $('Top').addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+  const showTop = () => { $('Top').hidden = window.scrollY < 400; };
+  window.addEventListener('scroll', showTop, { passive: true });
+  showTop();
   $('Edit').addEventListener('submit', save);
   $('Close').addEventListener('click', () => { if (!pending() || confirm('Close without saving your changes?')) closeRow(); });
   $('Proof').addEventListener('click', printProof);
+  $('Links').addEventListener('click', downloadLinks);
+  $('Copy-link').addEventListener('click', copyLink);
   $('Draft').addEventListener('click', draftMessage);
   $('Copy').addEventListener('click', () => navigator.clipboard.writeText($('Draft-text').value).then(() => { $('Copy').textContent = 'Copied'; }));
   $('Build').addEventListener('click', build);

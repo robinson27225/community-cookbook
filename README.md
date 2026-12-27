@@ -2,7 +2,7 @@
 
 Each WikiTree member shares one special recipe connected to an ancestor or relative. The team reviews the recipes, and the app turns them into a print-ready 6 × 9 book, usually two pages per recipe, for Amazon KDP.
 
-The idea is Chris Whitten's (24 November 2026). Version 0.3.2 was uploaded on 30 November 2026, with the storage script at 0.3.1. Version 0.3.3 was uploaded too (its files matched the live site on 2 December 2026). Version 0.4.0 (country flags) is live. Version 0.5.0 (progress bar toward 100 recipes, with a new storage script) was uploaded on 13 December 2026 (files and script checked against the live site). Version 0.5.1 (recipes close at 5 PM ET, with a new storage script) was uploaded on 15 December 2026 (files and script checked against the live site). Version 0.5.2 (emblem without lettering on the cover and title page, app only) was uploaded on 23 December 2026 (files checked against the live site). Version 0.5.3 (longer recipes and the code review fixes, with a new storage script): the app was uploaded and the script deployed on 24 December 2026 (files and script checked against the live site). Version 0.5.4 (a later date for changes, with a new storage script) was deployed and uploaded on 24 December 2026 (script checked against the live site). Version 0.6.0 (editors sign in with WikiTree, with a new storage script): the script was deployed on 26 December 2026 (version checked against the live site), and the app was uploaded the same day (Azure Robinson signed in with WikiTree on the live page).
+The idea is Chris Whitten's (24 November 2026). Version 0.3.2 was uploaded on 30 November 2026, with the storage script at 0.3.1. Version 0.3.3 was uploaded too (its files matched the live site on 2 December 2026). Version 0.4.0 (country flags) is live. Version 0.5.0 (progress bar toward 100 recipes, with a new storage script) was uploaded on 13 December 2026 (files and script checked against the live site). Version 0.5.1 (recipes close at 5 PM ET, with a new storage script) was uploaded on 15 December 2026 (files and script checked against the live site). Version 0.5.2 (emblem without lettering on the cover and title page, app only) was uploaded on 23 December 2026 (files checked against the live site). Version 0.5.3 (longer recipes and the code review fixes, with a new storage script): the app was uploaded and the script deployed on 24 December 2026 (files and script checked against the live site). Version 0.5.4 (a later date for changes, with a new storage script) was deployed and uploaded on 24 December 2026 (script checked against the live site). Version 0.6.0 (editors sign in with WikiTree, with a new storage script): the script was deployed on 26 December 2026 (version checked against the live site), and the app was uploaded the same day (Azure Robinson signed in with WikiTree on the live page). Version 0.7.1 (the final check, a sorted and filtered recipe list, and photo credit defaults, with a new storage script; it includes 0.6.1, 0.6.2, and 0.7.0) was deployed and uploaded on 26 December 2026 (script version checked against the live site; the app upload is as Azure Robinson reported it).
 
 ## The three parts
 
@@ -10,6 +10,7 @@ The idea is Chris Whitten's (24 November 2026). Version 0.3.2 was uploaded on 30
 |---|---|---|
 | Submit page | `app/index.html` | Members: look up a relative, type the recipe, watch the finished pages, send |
 | Editors' page | `app/editor.html` | The WikiTree Team and added editors, signed in with WikiTree: review, approve, build the book and cover |
+| Final check | `app/check.html` | Members, from the private link in our email: see their finished pages, and say if they are right |
 | Storage | `apps-script/Code.gs` | A Google Apps Script that keeps everything in the team Drive folder `community-cookbook` |
 
 Setup and upload steps are in `~/code/docs/community-cookbook/deploy-steps.md`.
@@ -18,11 +19,11 @@ Setup and upload steps are in `~/code/docs/community-cookbook/deploy-steps.md`.
 
 The whole contents of `app/` go to `apps/robinson27225/community-cookbook/`:
 
-- `index.html`, `editor.html`, `terms.html`
+- `index.html`, `editor.html`, `check.html`, `terms.html`
 - `css/app.css`, `css/book.css`
 - `img/`: `apple-touch-icon.png`, `icon-192.png`, `icon-32.png`, `wikitree-emblem.png` (the cover and the title page inside the book; `wikitree-logo.png` is now used only by the local test server)
 - `vendor/qrcode.js`
-- `js/`: `api.js`, `blocks.js`, `book.js`, `bookview.js`, `categories.js`, `config.js`, `cost.js`, `countries.js`, `flags.js`, `cover.js`, `crop.js`, `draft.js`, `editor.js`, `layout.js`, `login.js`, `people.js`, `pdfsize.js`, `photos.js`, `privacy.js`, `queue.js`, `recipe.js`, `recipeform.js`, `report.js`, `submit.js`, `wikitree.js`
+- `js/`: `api.js`, `blocks.js`, `book.js`, `bookview.js`, `categories.js`, `check.js`, `config.js`, `cost.js`, `countries.js`, `flags.js`, `cover.js`, `crop.js`, `draft.js`, `editor.js`, `layout.js`, `login.js`, `people.js`, `pdfsize.js`, `photos.js`, `privacy.js`, `queue.js`, `recipe.js`, `recipeform.js`, `report.js`, `submit.js`, `wikitree.js`
 
 Nothing else is uploaded. `apps-script/Code.gs` is pasted into Google Apps Script instead.
 
@@ -48,6 +49,9 @@ Nothing else is uploaded. `apps-script/Code.gs` is pasted into Google Apps Scrip
 - For members sending a recipe, the storage script cannot prove who is logged in. It records "logged in as", and editors check anything unusual.
 - The editors' page opens for the WikiTree IDs in `EDITORS` in `Code.gs`, plus any in the `EDITORS` script property. WikiTree confirms the sign-in to the storage script, so the page can't claim to be someone else. A sign-in lasts six hours from the last request, in one browser tab.
 - The editor code is a backup way in, and unlocks the team test on the submit page (`#test`). Delete the `EDITOR_CODE` script property to turn it off. Everyone who can open the Drive folder can also read the submissions.
+
+- **The final check links:** each link opens one recipe's pages without a sign-in, and can only send an answer. The key is worked out from the recipe's id and the `CHECK_SECRET` script property, which the script makes the first time an editor opens the list. It sits after the `#`, so it is not sent to the Apps server. Deleting `CHECK_SECRET` ends every link. An excluded recipe's link stops working.
+- Final check answers close on `CHECK_CLOSES` (18 January 2027, 5 PM ET). A script property with that name replaces the date; the wording in `app/check.html` must be changed with it.
 
 ## Page and length rules
 

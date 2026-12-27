@@ -48,6 +48,9 @@ export const withoutBullet = (line) => line.replace(/^\s*(?:[•·▪◦‣●*]
 /** "For the frosting:" and "FOR THE SAUCE OR GLAZE" are small headings. */
 export const isHeading = (line) => line.endsWith(':') || (line.length <= 40 && /\p{Lu}{2}/u.test(line) && !/[\p{Ll}\d]/u.test(line));
 
+/** A line in the directions that starts with "Note:" is a note, not a step, so it gets no number. */
+export const isNote = (line) => /^notes?\s*:\s*\S/i.test(line);
+
 export function blankSubmission(edition) {
   return {
     edition,
@@ -68,6 +71,18 @@ export function creditName(c) {
   if (c?.credit === 'id' || !name) return c?.wtId ?? '';
   if (c?.credit === 'first') return name.split(/\s+/)[0];
   return c?.wtId ? `${name} (${c.wtId})` : name;
+}
+
+/** The usual photo credits, offered as buttons under each photo. A member's own name is never filled in for them. */
+export const PHOTO_CREDITS = ['Family photo collection', 'Used with permission'];
+/**
+ * What a newly chosen picture is credited to. An uploaded one starts as a family photo. One from a link starts empty,
+ * because its owner has to be named on purpose.
+ */
+export function startingCredit(earlier, sourceUrl) {
+  const kept = String(earlier ?? '').trim();
+  if (sourceUrl) return kept === PHOTO_CREDITS[0] ? '' : kept;
+  return kept || PHOTO_CREDITS[0];
 }
 
 /** A picture taken from a link or a profile can't be sent until its owner is named. */

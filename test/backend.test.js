@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { loadBackend } from '../tools/gas-stubs.mjs';
 import { fictional } from '../tools/fictional.mjs';
 import { createServer } from '../tools/serve.mjs';
+import { finalCheck } from '../app/js/queue.js';
 
 const CODE = 'test-editor-code';
 const JPEG = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 200, 0xff, 0xd9]).toString('base64')}`;
@@ -16,7 +17,7 @@ const send = (backend, submission, more = {}) => backend.post({ action: 'submit'
 
 test('open and closed follow the dates, and the team code can test while closed', () => {
   const early = loadBackend({ today: '2026-12-01' });
-  assert.deepEqual(early.get(), { ok: true, open: false, changesOpen: false, early: true, opens: '2026-12-07', closes: '2027-01-10', changesClose: '2027-01-10', version: '0.6.0', received: 0 });
+  assert.deepEqual(early.get(), { ok: true, open: false, changesOpen: false, early: true, opens: '2026-12-07', closes: '2027-01-10', changesClose: '2027-01-10', version: '0.7.1', received: 0 });
   assert.equal(send(early, recipe()).code, 'closed');
   assert.equal(send(early, recipe(), { code: 'wrong' }).code, 'closed');
   assert.ok(send(early, recipe(), { code: CODE }).ok);
@@ -377,4 +378,113 @@ test('a blank or damaged row never stops the others, and every write is finished
   assert.equal(edit(backend, { id: sheet[2][0], version: 1 }).code, 'damaged');
   assert.equal(backend.get().received, 2);
   assert.ok(send(backend, recipe(2)).ok);
+});
+
+test('the final check: a private link shows the pages and takes an answer, without touching the recipe', () => {
+  const backend = loadBackend({ today: '2027-01-11' });
+  backend.props.set('CLOSES', '2027-01-12');
+  const sent = send(backend, withPhoto());
+  const other = send(backend, recipe(1));
+  assert.ok(sent.ok && other.ok);
+  assert.equal(backend.post({ action: 'check', id: sent.id, key: '' }).code, 'bad-link', 'before any link was made');
+  const getKeys = () => Object.fromEntries(backend.post({ action: 'list', code: CODE }).rows.map((r) => [r.id, r.checkKey]));
+  const keys = getKeys();
+  assert.deepEqual(getKeys(), keys, 'the links stay the same');
+  assert.notEqual(keys[sent.id], keys[other.id]);
+  assert.match(keys[sent.id], /^[\w-]{43}$/);
+  const link = { id: sent.id, key: keys[sent.id] };
+
+  const seen = backend.post({ action: 'check', ...link });
+  assert.ok(seen.ok, seen.error);
+  assert.equal(seen.submission.photos[0].data, JPEG);
+  assert.equal(seen.answer, null);
+  assert.equal(seen.closed, false);
+  assert.deepEqual(Object.keys(seen.submission).sort(), ['ancestor', 'contributor', 'edition', 'photos', 'recipe']);
+  assert.ok(!('loggedInAs' in seen.submission.contributor) && !('fileId' in seen.submission.photos[0]) && !('notes' in seen) && !('permission' in seen.submission.ancestor));
+  for (const wrong of [{ ...link, key: 'guess' }, { id: sent.id, key: keys[other.id] }, { id: 'nope', key: link.key }, {}]) {
+    assert.equal(backend.post({ action: 'check', ...wrong }).code, 'bad-link');
+    assert.equal(backend.post({ action: 'answerCheck', ...wrong, version: 1, good: true }).code, 'bad-link');
+  }
+
+  const row = () => backend.post({ action: 'list', code: CODE }).rows.find((r) => r.id === sent.id);
+  const before = row();
+  assert.equal(backend.post({ action: 'answerCheck', ...link, version: 1, good: false, text: '  ' }).code, 'invalid');
+  assert.equal(backend.post({ action: 'answerCheck', ...link, version: 1, good: false, text: 'x'.repeat(2001) }).code, 'too-long');
+  assert.equal(backend.post({ action: 'answerCheck', ...link, version: 9, good: true }).code, 'invalid');
+  assert.ok(backend.post({ action: 'answerCheck', ...link, version: 1, good: false, text: '=2 cups, not 3' }).ok);
+  assert.ok(backend.post({ action: 'answerCheck', ...link, version: 1, good: true }).ok);
+  const { answers, ...after } = row();
+  assert.deepEqual(after, (({ answers: _, ...rest }) => rest)(before), 'the recipe, status, and version are as they were');
+  assert.deepEqual(answers.map((a) => [a.ok, a.text, a.version]), [[false, '=2 cups, not 3', 1], [true, '', 1]]);
+  assert.equal(backend.post({ action: 'check', ...link }).answer.ok, true);
+
+  // An editor's save keeps the answers, and approval never waits for one.
+  assert.ok(backend.post({ action: 'save', code: CODE, id: sent.id, version: 1, status: 'approved', notes: '' }).ok);
+  assert.equal(row().answers.length, 2);
+  assert.ok(backend.post({ action: 'save', code: CODE, id: other.id, version: 1, status: 'approved', notes: '' }).ok);
+
+  assert.equal(row().submission.contentVersion, 1, 'approval is not a change to the recipe');
+  for (let i = 0; i < 17; i += 1) assert.ok(backend.post({ action: 'answerCheck', ...link, version: 2, good: false, text: `n${i}` }).ok);
+
+  backend.state.today = '2027-01-18 16:59';
+  assert.ok(backend.post({ action: 'answerCheck', ...link, version: 2, good: true }).ok);
+  assert.equal(backend.post({ action: 'answerCheck', ...link, version: 2, good: true }).code, 'full');
+  assert.equal(row().answers[0].text, '=2 cups, not 3', 'the first words are still there');
+  backend.state.today = '2027-01-18 17:00';
+  assert.equal(backend.post({ action: 'answerCheck', ...link, version: 2, good: true }).code, 'closed');
+  assert.equal(backend.post({ action: 'check', ...link }).closed, true, 'the pages still open');
+
+  assert.ok(backend.post({ action: 'save', code: CODE, id: sent.id, version: 2, status: 'excluded', notes: '' }).ok);
+  assert.equal(backend.post({ action: 'check', ...link }).code, 'bad-link', 'a withdrawn recipe');
+  backend.props.delete('CHECK_SECRET');
+  assert.equal(backend.post({ action: 'check', id: other.id, key: keys[other.id] }).code, 'bad-link', 'every link ends with the secret');
+});
+
+test('a sheet from before the final check keeps working', () => {
+  const backend = loadBackend();
+  const sent = send(backend, recipe());
+  const rows = [...backend.sheets.values()][0];
+  for (const line of rows) line.length = 13; // as 0.6.0 left it
+  assert.deepEqual(backend.post({ action: 'list', code: CODE }).rows[0].answers, []);
+  const key = backend.post({ action: 'list', code: CODE }).rows[0].checkKey;
+  assert.ok(backend.post({ action: 'answerCheck', id: sent.id, key, version: 1, good: true }).ok);
+  assert.equal(rows[0][13], 'finalCheck');
+  assert.equal(backend.post({ action: 'list', code: CODE }).rows[0].answers.length, 1);
+});
+
+test('the private link gives out no more of a name than the member chose to print', () => {
+  for (const [credit, name] of [['full', 'Ann Lee'], ['first', 'Ann'], ['id', '']]) {
+    const backend = loadBackend();
+    const sub = recipe();
+    const { id } = send(backend, { ...sub, contributor: { ...sub.contributor, name: 'Ann Lee', credit } });
+    const { checkKey } = backend.post({ action: 'list', code: CODE }).rows[0];
+    const shown = backend.post({ action: 'check', id, key: checkKey }).submission.contributor;
+    assert.equal(shown.name, name);
+    assert.equal(shown.wtId, credit === 'first' ? 'not printed' : sub.contributor.wtId);
+  }
+});
+
+test('a correction in the final check stays open through a status change, and the link follows the status', () => {
+  const backend = loadBackend({ today: '2027-01-11' });
+  backend.props.set('CLOSES', '2027-01-12');
+  const { id } = send(backend, recipe());
+  const row = () => backend.post({ action: 'list', code: CODE }).rows[0];
+  const link = { id, key: row().checkKey };
+  const save = (status, submission) => backend.post({ action: 'save', code: CODE, id, version: row().version, status, notes: '', submission });
+  assert.ok(backend.post({ action: 'answerCheck', ...link, version: 1, good: false, text: 'It is 3 cups.' }).ok);
+  assert.ok(save('needs changes').ok);
+  assert.ok(backend.post({ action: 'answerCheck', ...link, version: 2, good: true }).ok);
+  assert.deepEqual(row().answers.map((a) => a.version), [1, 1]);
+  assert.equal(finalCheck(row()), 'Needs fixing');
+  const edited = structuredClone(row().submission);
+  edited.recipe.story += ' More.';
+  assert.ok(save('needs changes', edited).ok);
+  assert.equal(finalCheck(row()), 'Needs fixing, edited since');
+  assert.equal(save('excluded').checkKey, '');
+  assert.equal(save('new').checkKey, link.key);
+
+  const nameless = structuredClone(row().submission);
+  Object.assign(nameless.contributor, { name: '', credit: 'first' });
+  assert.ok(save('new', nameless).ok);
+  assert.equal(backend.post({ action: 'check', ...link }).submission.contributor.wtId, nameless.contributor.wtId);
 });

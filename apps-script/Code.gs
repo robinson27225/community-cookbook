@@ -16,12 +16,14 @@ var SHEET_NAME = 'Cookbook submissions';
 var TIME_ZONE = 'America/New_York';
 var CLOSING_TIME = '17:00'; // Eastern, on the CLOSES and CHANGES_CLOSE dates; the submit page says "5 PM ET" (app/js/submit.js)
 var CHANGES_CLOSE = '2027-01-06'; // last day for members to change a recipe already sent; a CHANGES_CLOSE script property replaces it. Also in app/terms.html
-var COLUMNS = ['id', 'created', 'updated', 'status', 'contributorId', 'title', 'category', 'version', 'fileId', 'folderId', 'tokenHash', 'notes', 'data'];
+var COLUMNS = ['id', 'created', 'updated', 'status', 'contributorId', 'title', 'category', 'version', 'fileId', 'folderId', 'tokenHash', 'notes', 'data', 'finalCheck'];
+var CHECK_CLOSES = '2027-01-18'; // last day for a member to answer the final check of their pages; a CHECK_CLOSES script property replaces it. Also in app/check.html
+var MAX_ANSWERS = 20; // final check answers for each recipe; more are refused, so no one's words are dropped
 var STATUSES = ['new', 'needs changes', 'approved', 'excluded'];
 var MAX_REQUEST = 14000000;
 var MAX_PHOTO_BYTES = 5000000;
 var PHOTO_PLACES = ['top-left', 'top-right', 'top', 'bottom-left', 'bottom-right', 'bottom'];
-var SCRIPT_VERSION = '0.6.0';
+var SCRIPT_VERSION = '0.7.1';
 // The WikiTree Team, as in the Marathon Kit and the What's Happening Kit.
 var EDITORS = ['Bech-2', 'Brown-8212', 'Casey-1', 'Fiscus-32', 'Harris-5439', 'Ko-31', 'Langholf-2', 'Nelson-3486', 'Robinson-27225', 'Trtnik-2', 'Weatherall-96', 'Whitten-1'];
 var WT_API = 'https://api.wikitree.com/api.php';
@@ -30,6 +32,7 @@ var SIGNED_IN_SECONDS = 21600; // six hours from the last request, the longest G
 var TERMS_VERSION = '2026-11-30.2'; // must match app/js/recipe.js; change both with app/terms.html
 // The most each part of a recipe may hold. Must match LIMITS in app/js/recipe.js (a test compares them).
 var LIMITS = { title: 70, story: 4000, yield: 60, ingredients: 60, ingredientLine: 200, directions: 6000, directionLines: 100, source: 200, caption: 90, credit: 160, relationship: 60, name: 150 };
+var MAX_FIX = 2000; // what a member may write in the final check. Must match the box in app/check.html
 var PRINTABLE_TYPES = ['public', 'limited']; // relatives who have died: the only ones that can go in the book
 
 /** Run once from the editor. Safe to run again: it keeps what already exists. */
@@ -73,6 +76,8 @@ function doPost(e) {
       status: publicStatus_,
       submit: submit_,
       mine: mine_,
+      check: check_,
+      answerCheck: answerCheck_,
       login: login_,
       logout: logout_,
       list: editor_(list_),
@@ -340,7 +345,7 @@ function rows_() {
   var values = sheet_().getDataRange().getValues();
   return values.slice(1).map(function (line, i) {
     var row = { line: i + 2 };
-    COLUMNS.forEach(function (name, c) { row[name] = String(line[c]); });
+    COLUMNS.forEach(function (name, c) { row[name] = String(line[c] === undefined ? '' : line[c]); }); // a sheet from before 0.7.0 has no finalCheck column
     return row;
   }).filter(function (row) { return row.id; }); // a blank line someone left in the sheet is not a recipe
 }
@@ -397,6 +402,7 @@ function store_(row, sub, photos, who) {
     }
     return saved;
   });
+  sub.contentVersion = version; // the last change to the recipe itself, by anyone; a new status or note is not one
   var name = (version < 10 ? 'v0' : 'v') + version + '-' + who + '.json';
   var file = folder.createFile(name, JSON.stringify(sub, null, 2), 'application/json');
   row.version = version;
@@ -485,14 +491,100 @@ function mine_(body) {
   return { ok: true, status: row.status, version: Number(row.version), submission: sub };
 }
 
+// ---- the final check ----
+// Before the book is printed, each member gets a private link to their finished pages. The key in it is worked out
+// from the recipe's id and a secret kept in the script properties, so no key is stored anywhere. Deleting the
+// CHECK_SECRET script property ends every link. An answer never changes the recipe or its status.
+
+function checkKey_(id, secret) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(String(id), secret)).replace(/=+$/, '');
+}
+
+/** Made the first time an editor opens the list. */
+function checkSecret_() {
+  var props = PropertiesService.getScriptProperties();
+  return props.getProperty('CHECK_SECRET') || withLock_(function () {
+    if (!props.getProperty('CHECK_SECRET')) props.setProperty('CHECK_SECRET', Utilities.getUuid() + Utilities.getUuid());
+    return props.getProperty('CHECK_SECRET');
+  });
+}
+
+function checkClosed_() {
+  var last = PropertiesService.getScriptProperties().getProperty('CHECK_CLOSES') || CHECK_CLOSES;
+  return Utilities.formatDate(new Date(), TIME_ZONE, 'yyyy-MM-dd HH:mm') >= last + ' ' + CLOSING_TIME;
+}
+
+function findByKey_(body) {
+  var secret = PropertiesService.getScriptProperties().getProperty('CHECK_SECRET');
+  var id = String(body.id || '');
+  var right = Boolean(secret) && Boolean(id) && String(body.key || '') === checkKey_(id, secret);
+  var row = right ? rows_().filter(function (r) { return r.id === id; })[0] : null;
+  if (!row || row.status === 'excluded') fail_('This link doesn’t open a recipe. Check that you copied all of it, or reply to our email for help.', 'bad-link');
+  return row;
+}
+
+/** Every answer a member has sent, oldest first. */
+function answers_(row) {
+  try {
+    var list = JSON.parse(row.finalCheck || '[]');
+    return Array.isArray(list) ? list : [];
+  } catch (error) {
+    return [];
+  }
+}
+
+/** The recipe as it will print, for the page behind the private link. Only what is printed is given out. */
+function check_(body) {
+  var row = findByKey_(body);
+  var sub = mustRead_(row);
+  var photos = sub.photos.map(function (p) {
+    return { slot: p.slot, caption: p.caption, credit: p.credit, width: p.width, height: p.height, dpi: p.dpi, place: p.place, size: p.size, data: photoData_(p.fileId) };
+  });
+  var c = sub.contributor;
+  var name = c.credit === 'id' ? '' : c.credit === 'first' ? c.name.split(/\s+/)[0] : c.name;
+  var ancestor = {};
+  ['relationship', 'wtId', 'name', 'surname', 'born', 'birthPlace', 'died', 'deathPlace', 'country'].forEach(function (key) { ancestor[key] = sub.ancestor[key]; });
+  var last = answers_(row).pop();
+  return {
+    ok: true,
+    version: Number(row.version),
+    closed: checkClosed_(),
+    answer: last ? { at: last.at, ok: last.ok, text: last.text } : null,
+    submission: { edition: sub.edition, contributor: { wtId: c.credit === 'first' && name ? 'not printed' : c.wtId, name: name, credit: c.credit }, ancestor: ancestor, recipe: sub.recipe, photos: photos },
+  };
+}
+
+function answerCheck_(body) {
+  if (checkClosed_()) fail_('The final check has closed. Please reply to our email instead.', 'closed');
+  var good = body.good === true;
+  var text = good ? '' : typed_(body.text, MAX_FIX, 'your message');
+  if (!good && !text) fail_('Tell us what needs fixing.', 'invalid');
+  return withLock_(function () {
+    var row = findByKey_(body);
+    // Which version they were looking at, so the editors can see if the recipe was edited since.
+    var seen = Math.floor(Number(body.version));
+    if (!(seen >= 1 && seen <= Number(row.version))) fail_('Reload this page, then send your answer again.', 'invalid');
+    // Kept as the version of the recipe itself, so a new status or note between two answers makes no difference.
+    var content = Number(mustRead_(row).contentVersion) || seen;
+    var answer = { at: new Date().toISOString(), ok: good, text: text, version: Math.min(seen, content) };
+    var all = answers_(row).concat([answer]);
+    if (all.length > MAX_ANSWERS || JSON.stringify(all).length > 45000) fail_('That is more than this page can keep. Please reply to our email instead.', 'full');
+    row.finalCheck = JSON.stringify(all);
+    sheet_().getRange(1, COLUMNS.length).setValue('finalCheck'); // the heading, for a sheet from before 0.7.0
+    writeRow_(row);
+    return { ok: true, answer: { at: answer.at, ok: answer.ok, text: answer.text } };
+  });
+}
+
 // ---- editors ----
 
 function list_() {
   var good = [];
   var damaged = [];
+  var secret = checkSecret_();
   rows_().forEach(function (r) {
     var sub = read_(r);
-    if (sub) good.push({ id: r.id, created: r.created, updated: r.updated, status: r.status, version: Number(r.version), notes: r.notes, submission: sub });
+    if (sub) good.push({ id: r.id, created: r.created, updated: r.updated, status: r.status, version: Number(r.version), notes: r.notes, answers: answers_(r), checkKey: r.status === 'excluded' ? '' : checkKey_(r.id, secret), submission: sub });
     else damaged.push({ line: r.line, id: r.id, title: r.title, contributorId: r.contributorId });
   });
   return { ok: true, rows: good, damaged: damaged };
@@ -510,6 +602,7 @@ function photo_(body) {
 
 function save_(body) {
   if (STATUSES.indexOf(body.status) < 0) fail_('Choose a status.', 'invalid');
+  var secret = checkSecret_(); // before the lock, which it may need itself
   return withLock_(function () {
     var row = rows_().filter(function (r) { return r.id === String(body.id); })[0];
     if (!row) fail_('That recipe was not found.', 'not-found');
@@ -530,12 +623,13 @@ function save_(body) {
     } else {
       // A new status or note counts as a new version too, so two editors can't replace each other's.
       delete before.changedAfterReview;
+      if (!before.contentVersion) before.contentVersion = Number(row.version); // a recipe stored before 0.7.0
       row.data = JSON.stringify(before);
       row.version = Number(row.version) + 1;
       row.updated = new Date().toISOString();
       writeRow_(row);
     }
-    return { ok: true, version: Number(row.version), submission: JSON.parse(row.data) };
+    return { ok: true, version: Number(row.version), checkKey: row.status === 'excluded' ? '' : checkKey_(row.id, secret), submission: JSON.parse(row.data) };
   });
 }
 

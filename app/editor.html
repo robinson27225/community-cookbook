@@ -55,8 +55,10 @@
       <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
         <button type="button" class="btn btn-secondary btn-sm" id="Reload">Reload list</button>
         <button type="button" class="btn btn-secondary btn-sm" id="Clear" hidden>Clear sort and filters</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="Links" title="A file with each member’s private link to their finished pages">Download final check links</button>
         <span id="Counts" class="small" role="status"></span>
       </div>
+      <div class="sorts mb-2" id="Sorts" role="group" aria-label="Sort the list"></div>
       <div class="banner red" id="Damaged" role="status" hidden></div>
       <div class="panel table-responsive">
         <table class="table table-hover queue mb-0">
@@ -69,6 +71,7 @@
               <th scope="col"><button type="button" class="sort" data-sort="status">Status</button></th>
               <th scope="col"><button type="button" class="sort" data-sort="updated">Updated</button></th>
               <th scope="col"><button type="button" class="sort" data-sort="check">Check</button></th>
+              <th scope="col"><button type="button" class="sort" data-sort="final">Final check</button></th>
             </tr>
             <tr class="filters">
               <td><input class="form-control form-control-sm" type="search" data-filter="recipe" placeholder="Find" aria-label="Find recipe"></td>
@@ -78,6 +81,7 @@
               <td><select class="form-select form-select-sm" data-filter="status" aria-label="Show status"></select></td>
               <td></td>
               <td><select class="form-select form-select-sm" data-filter="check" aria-label="Show check"></select></td>
+              <td><select class="form-select form-select-sm" data-filter="final" aria-label="Show final check"></select></td>
             </tr>
           </thead>
           <tbody id="Queue"></tbody>
@@ -87,25 +91,32 @@
       <div class="row" id="Detail" hidden>
         <form class="col-lg-6" id="Edit">
           <section class="panel">
-            <h2 id="Edit-title">Recipe</h2>
-            <div class="row g-2 mb-3">
-              <div class="col-sm-5"><label class="form-label" for="Status-pick">Status</label><select class="form-select" id="Status-pick"></select></div>
-              <div class="col-sm-7"><label class="form-label" for="Notes">Notes for editors (not printed)</label><textarea class="form-control" id="Notes" rows="2" maxlength="2000"></textarea></div>
+            <div class="edit-bar">
+              <h2 id="Edit-title">Recipe</h2>
+              <div class="d-flex gap-2 align-items-center">
+                <label for="Status-pick">Status</label>
+                <select class="form-select" id="Status-pick"></select>
+                <button class="btn btn-primary" type="submit">Save</button>
+                <button class="btn btn-link" type="button" id="Close">Close</button>
+              </div>
+              <div id="Save-result" role="alert"></div>
             </div>
-            <p class="small">Before approving, check that the recipe, story, source note, captions, photo credits, and photos name or show no living person except the contributor.</p>
-            <div id="Person" class="row g-2 mb-3"></div>
-            <div id="Edit-recipe"></div>
-            <button class="btn btn-primary" type="submit">Save</button>
-            <button class="btn btn-secondary ms-2" type="button" id="Proof">Print proof</button>
-            <button class="btn btn-secondary ms-2" type="button" id="Draft">Draft a message</button>
-            <button class="btn btn-link ms-2" type="button" id="Close">Close</button>
-            <div id="Save-result" class="mt-2" role="alert"></div>
-            <div id="Draft-box" class="mt-3" hidden>
+            <div class="d-flex flex-wrap gap-2 mb-3">
+              <button class="btn btn-secondary btn-sm" type="button" id="Proof">Print proof</button>
+              <button class="btn btn-secondary btn-sm" type="button" id="Draft">Draft a message</button>
+              <button class="btn btn-secondary btn-sm" type="button" id="Copy-link">Copy final check link</button>
+            </div>
+            <div id="Draft-box" class="mb-3" hidden>
               <label class="form-label" for="Draft-text">Copy this into a WikiTree private message. Nothing is sent from here.</label>
               <textarea class="form-control" id="Draft-text" rows="8"></textarea>
               <button class="btn btn-secondary btn-sm mt-2" type="button" id="Copy">Copy</button>
               <a class="ms-2" id="Profile-link" target="_blank" rel="noopener">Open their profile</a>
             </div>
+            <div class="mb-3"><label class="form-label" for="Notes">Notes for editors (not printed)</label><textarea class="form-control" id="Notes" rows="2" maxlength="2000"></textarea></div>
+            <div class="banner" id="Answer" hidden></div>
+            <p class="small">Before approving, check that the recipe, story, source note, captions, photo credits, and photos name or show no living person except the contributor.</p>
+            <div id="Person" class="row g-2 mb-3"></div>
+            <div id="Edit-recipe"></div>
           </section>
         </form>
         <aside class="col-lg-6 preview-column" aria-label="Preview">
@@ -160,6 +171,7 @@
     </section>
   </main>
 
+  <button type="button" class="btn btn-primary to-top" id="Top" hidden>↑ Top</button>
   <div id="cover-root"></div>
   <div id="print-root"></div>
   <div id="proof-root"></div>

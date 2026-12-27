@@ -4,10 +4,26 @@ import { CATEGORIES } from './categories.js';
 
 export const STATUSES = ['new', 'needs changes', 'approved', 'excluded'];
 export const NOTHING_TO_CHECK = 'Nothing to check';
-export const COLUMNS = ['recipe', 'contributor', 'relative', 'chapter', 'status', 'updated', 'check'];
+export const COLUMNS = ['recipe', 'contributor', 'relative', 'chapter', 'status', 'updated', 'check', 'final'];
+export const FINAL = ['No answer', 'Looks good', 'Looks good, edited since', 'Needs fixing, edited since', 'Needs fixing'];
 
 /** Upper and lower case, accents, and the shape of an apostrophe don't matter when searching. */
 const plain = (text) => String(text ?? '').normalize('NFD').replace(/\p{M}/gu, '').replace(/[‘’]/g, "'").toLowerCase();
+
+/**
+ * What the member said in the final check. A correction counts as open until the recipe is changed after it, and then
+ * the list still says so, because the change may not have been the one they asked for.
+ */
+export function finalCheck(row) {
+  const answers = row.answers ?? [];
+  const last = answers.at(-1);
+  if (!last) return 'No answer';
+  const changed = Number(row.submission.contentVersion ?? row.submission.editedVersion) || 0;
+  if (answers.some((a) => !a.ok && a.version >= changed)) return 'Needs fixing';
+  if (last.ok && last.version >= changed) return 'Looks good';
+  // Changed since the last answer: was anything still being asked for?
+  return !last.ok || answers.some((a) => !a.ok && a.version >= last.version) ? 'Needs fixing, edited since' : 'Looks good, edited since';
+}
 
 /** One entry for each recipe: the words in each column, plus what else a search should find (IDs and full names). */
 export function entries(rows) {
@@ -30,6 +46,7 @@ export function entries(rows) {
       status: row.status,
       updated: row.updated || row.created,
       check: flags(s, { ancestorCounts: counts, overCap: late.has(row.id) }),
+      final: finalCheck(row),
     };
   });
 }
@@ -41,6 +58,7 @@ export function filterEntries(list, wanted = {}) {
     && has('relative', e.relative, e.relativeSearch)
     && (!wanted.chapter || e.chapter === wanted.chapter)
     && (!wanted.status || e.status === wanted.status)
+    && (!wanted.final || e.final.startsWith(wanted.final)) // "Needs fixing" finds the edited ones too
     && (!wanted.check || (wanted.check === NOTHING_TO_CHECK ? !e.check.length : e.check.includes(wanted.check))));
 }
 
@@ -53,20 +71,59 @@ const COMPARE = {
   status: (a, b) => STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status), // the order the work goes in
   updated: (a, b) => a.updated.localeCompare(b.updated),
   check: (a, b) => a.check.length - b.check.length,
+  final: (a, b) => FINAL.indexOf(a.final) - FINAL.indexOf(b.final),
 };
 
-/** Sorted by one column. Ties, and a list with no sort chosen, stay in the order the recipes arrived. */
-export function sortEntries(list, { key = '', down = false } = {}) {
+/** What the two directions of each column are called: first to last, then last to first. */
+export const DIRECTIONS = {
+  recipe: ['A to Z', 'Z to A'],
+  contributor: ['A to Z', 'Z to A'],
+  relative: ['A to Z', 'Z to A'],
+  chapter: ['Book order', 'Book order, reversed'],
+  status: ['New first', 'Excluded first'],
+  updated: ['Oldest first', 'Newest first'],
+  check: ['Fewest first', 'Most first'],
+  final: ['No answer first', 'Needs fixing first'],
+};
+export const SORT_LEVELS = 3;
+
+/** Dates and checks start with the newest and the most. */
+const startsDown = (key) => key === 'updated' || key === 'check';
+
+/** Sorted by the first column, then the next, and so on. Whatever still ties stays in the order the recipes arrived. */
+export function sortEntries(list, sorts = []) {
   const arrived = (a, b) => a.row.created.localeCompare(b.row.created);
-  const by = COMPARE[key];
-  return [...list].sort((a, b) => (by ? (down ? -by(a, b) : by(a, b)) : 0) || arrived(a, b));
+  return [...list].sort((a, b) => {
+    for (const { key, down } of sorts) {
+      const order = COMPARE[key](a, b);
+      if (order) return down ? -order : order;
+    }
+    return arrived(a, b);
+  });
 }
 
-/** What a click on a heading does. Dates and checks start with the newest and the most; the third click ends the sort. */
-export function nextSort(now, key) {
-  const first = key === 'updated' || key === 'check';
-  if (now.key !== key) return { key, down: first };
-  return now.down === first ? { key, down: !first } : { key: '', down: false };
+/**
+ * What a click on a heading does. A column already in a sort of several is turned around where it is. Any other
+ * column becomes the only one, and the third click on it ends the sort.
+ */
+export function nextSort(sorts, key) {
+  const now = sorts.find((s) => s.key === key);
+  if (!now) return [{ key, down: startsDown(key) }];
+  if (sorts.length === 1 && now.down !== startsDown(key)) return [];
+  return sorts.map((s) => (s === now ? { key, down: !s.down } : s));
+}
+
+/** Choose the column for one level ("then by"). An empty choice takes the level out; a column is never used twice. */
+export function setSort(sorts, level, key) {
+  const next = sorts.map((s, i) => (i === level || s.key === key ? null : s));
+  if (key) next[level] = { key, down: startsDown(key) };
+  return next.filter(Boolean);
+}
+
+/** A sort kept from an earlier visit, or nothing if it can't be read. */
+export function keptSort(kept) {
+  const list = (Array.isArray(kept) ? kept : [kept]).filter((s) => COLUMNS.includes(s?.key));
+  return list.filter((s, i) => list.findIndex((o) => o.key === s.key) === i).slice(0, SORT_LEVELS).map((s) => ({ key: s.key, down: Boolean(s.down) }));
 }
 
 /** The checks found on any recipe, for the Check column's filter. */

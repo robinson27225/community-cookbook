@@ -1,7 +1,7 @@
 // Just enough stand-in Google services, held in memory, to run apps-script/Code.gs on this computer.
 // Used by the tests and by the local server. Nothing here talks to Google.
 import { readFileSync } from 'node:fs';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
 import vm from 'node:vm';
 
 export function loadBackend({ today = '2026-12-10', opens = '2026-12-07', closes = '2027-01-10', changesClose = '', code = 'test-editor-code', editors = '' } = {}) {
@@ -42,7 +42,10 @@ export function loadBackend({ today = '2026-12-10', opens = '2026-12-07', closes
   const sheetHandle = (id) => ({
     appendRow: (values) => sheets.get(id).push(asStored(values)),
     getDataRange: () => ({ getValues: () => sheets.get(id).map((r) => [...r]) }),
-    getRange: (line) => ({ setValues: ([values]) => { sheets.get(id)[line - 1] = asStored(values); } }),
+    getRange: (line, column) => ({
+      setValues: ([values]) => { sheets.get(id)[line - 1] = asStored(values); },
+      setValue: (value) => { [sheets.get(id)[line - 1][column - 1]] = asStored([value]); },
+    }),
   });
 
   const context = vm.createContext({
@@ -66,6 +69,8 @@ export function loadBackend({ today = '2026-12-10', opens = '2026-12-07', closes
       base64Decode: (text) => [...Buffer.from(text, 'base64')].map((b) => (b > 127 ? b - 256 : b)),
       base64Encode: (bytes) => Buffer.from(bytes.map((b) => b & 255)).toString('base64'),
       computeDigest: (_, text) => [...createHash('sha256').update(text).digest()],
+      computeHmacSha256Signature: (text, key) => [...createHmac('sha256', key).update(text).digest()],
+      base64EncodeWebSafe: (bytes) => Buffer.from(bytes.map((b) => b & 255)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_'),
       DigestAlgorithm: { SHA_256: 'sha256' },
       newBlob: (bytes, type, name) => ({ bytes, type, name }),
     },
