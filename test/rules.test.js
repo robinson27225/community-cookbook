@@ -661,3 +661,27 @@ test('the editors’ list shows what each member said in the final check, and ne
   assert.deepEqual(filterEntries(list, { final: 'Needs fixing' }).map((e) => e.row.id), ['3', '5', '6', '7']);
   assert.deepEqual(sortEntries(list, [{ key: 'final', down: true }]).map((e) => e.row.id), ['3', '5', '6', '7', '4', '2', '1']);
 });
+
+test('approving a recipe settles the notes that are an editor\u2019s call, and only those', () => {
+  const sub = structuredClone(fictional(1)[0].submission);
+  Object.assign(sub.ancestor, { profileType: 'limited', permission: true, wtId: 'X-1' });
+  sub.contributor.loggedInAs = '';
+  sub.photos = [{ slot: 'dish', dpi: 90, sourceUrl: 'https://example.com/a.jpg' }];
+  const more = { ancestorCounts: new Map([['X-1', 2]]) };
+  const open = ['Private details, permission ticked', 'Sent logged out', 'Low-resolution photo', 'Linked photo: check permission', 'Repeat ancestor'];
+  assert.deepEqual(flags(sub, more), open);
+  assert.deepEqual(flags(sub, { ...more, approved: true }), []);
+  assert.deepEqual(flags({ ...sub, photos: [] }, { approved: true }), []);
+  assert.deepEqual(flags({ ...sub, contributor: { ...sub.contributor, loggedInAs: 'Other-2' } }, { approved: true }), []);
+  assert.deepEqual(flags({ ...sub, changedAfterReview: true }, { ...more, approved: true }), ['Changed by the member since your last save', ...open]);
+  const serious = structuredClone(sub);
+  serious.ancestor.permission = false;
+  serious.consents = {};
+  serious.termsVersion = '';
+  assert.deepEqual(flags(serious, { approved: true, overCap: true }), [`Past the first ${RECIPE_CAP}`, 'Limited privacy', 'Permission box missing', 'No terms agreement']);
+  serious.ancestor.profileType = 'living';
+  assert.ok(flags(serious, { approved: true }).includes('Living relative: leave out'));
+  const shown = (status) => entries([{ id: '1', status, created: '2026-12-01T00:00:00Z', submission: sub }])[0].check;
+  assert.deepEqual(shown('approved'), []);
+  for (const status of ['new', 'needs changes']) assert.ok(shown(status).includes('Low-resolution photo'), status);
+});

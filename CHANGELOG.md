@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.2 (26 December 2026)
+
+App only. The storage script stays at 0.7.1.
+
+- On the editors' page, approving a recipe clears the notes in its Check column that are an editor's call to make: low-resolution, missing, or linked photo, repeat ancestor, who was logged in, and private details with permission ticked.
+- Notes about a living relative, limited privacy, permission boxes, terms, and recipes past the first 100 still show on an approved recipe.
+- If the member changes the recipe after that, or its status is set back, all its notes return.
+
 ## 0.7.1 (26 December 2026)
 
 App and storage script. Deploy `Code.gs` 0.7.1 before uploading the app.

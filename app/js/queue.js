@@ -45,7 +45,7 @@ export function entries(rows) {
       chapter: chapterOf(s),
       status: row.status,
       updated: row.updated || row.created,
-      check: flags(s, { ancestorCounts: counts, overCap: late.has(row.id) }),
+      check: flags(s, { ancestorCounts: counts, overCap: late.has(row.id), approved: row.status === 'approved' }),
       final: finalCheck(row),
     };
   });

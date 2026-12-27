@@ -123,22 +123,27 @@ export function problems(sub) {
   return out;
 }
 
-/** Notes for editors. `ancestorCounts` maps a printed ancestor ID to how many recipes name it. */
-export function flags(sub, { ancestorCounts, overCap } = {}) {
+/**
+ * Notes for editors. `ancestorCounts` maps a printed ancestor ID to how many recipes name it. Approving a recipe settles
+ * the notes that are an editor's call to make. The rest stay, and all of them come back if the member changes the recipe.
+ */
+export function flags(sub, { ancestorCounts, overCap, approved } = {}) {
   const out = [];
+  const settled = approved && !sub.changedAfterReview;
+  const judge = (note) => { if (!settled) out.push(note); };
   if (overCap) out.push(`Past the first ${RECIPE_CAP}`);
   if (sub.changedAfterReview) out.push('Changed by the member since your last save');
   const a = sub.ancestor;
   if (a.profileType === 'living') out.push('Living relative: leave out');
   else if (!PRINTABLE_TYPES.includes(a.profileType)) out.push('Not shown to have died: leave out');
-  if (a.profileType === 'limited') out.push(a.permission ? 'Private details, permission ticked' : 'Limited privacy');
+  if (a.profileType === 'limited') { if (a.permission) judge('Private details, permission ticked'); else out.push('Limited privacy'); }
   const c = sub.contributor;
-  if (!c.loggedInAs) out.push('Sent logged out');
-  else if (c.loggedInAs.toLowerCase() !== c.wtId.toLowerCase()) out.push(`Logged in as ${c.loggedInAs}`);
-  if (sub.photos.some((p) => p.dpi && p.dpi < LOW_DPI)) out.push('Low-resolution photo');
-  if (!sub.photos.length) out.push('No photo');
-  if (sub.photos.some((p) => p.sourceUrl)) out.push('Linked photo: check permission');
-  if (a.wtId && ancestorCounts?.get(a.wtId) > 1) out.push('Repeat ancestor');
+  if (!c.loggedInAs) judge('Sent logged out');
+  else if (c.loggedInAs.toLowerCase() !== c.wtId.toLowerCase()) judge(`Logged in as ${c.loggedInAs}`);
+  if (sub.photos.some((p) => p.dpi && p.dpi < LOW_DPI)) judge('Low-resolution photo');
+  if (!sub.photos.length) judge('No photo');
+  if (sub.photos.some((p) => p.sourceUrl)) judge('Linked photo: check permission');
+  if (a.wtId && ancestorCounts?.get(a.wtId) > 1) judge('Repeat ancestor');
   if (Object.keys(CONSENTS).some((k) => !sub.consents[k])) out.push('Permission box missing');
   if (sub.termsVersion !== TERMS_VERSION) out.push(sub.termsVersion ? 'Agreed to earlier terms' : 'No terms agreement');
   return out;
