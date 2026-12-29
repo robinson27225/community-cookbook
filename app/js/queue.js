@@ -4,7 +4,8 @@ import { CATEGORIES } from './categories.js';
 
 export const STATUSES = ['new', 'needs changes', 'approved', 'excluded'];
 export const NOTHING_TO_CHECK = 'Nothing to check';
-export const COLUMNS = ['recipe', 'contributor', 'relative', 'chapter', 'status', 'updated', 'check', 'final'];
+export const COLUMNS = ['recipe', 'contributor', 'relative', 'chapter', 'status', 'updated', 'check', 'proof', 'final'];
+export const PROOF = ['Not checked', '1 check', '2 or more checks', 'Notes to read', 'Needs fixing'];
 export const FINAL = ['No answer', 'Looks good', 'Looks good, edited since', 'Needs fixing, edited since', 'Needs fixing'];
 
 /** Upper and lower case, accents, and the shape of an apostrophe don't matter when searching. */
@@ -23,6 +24,18 @@ export function finalCheck(row) {
   if (last.ok && last.version >= changed) return 'Looks good';
   // Changed since the last answer: was anything still being asked for?
   return !last.ok || answers.some((a) => !a.ok && a.version >= last.version) ? 'Needs fixing, edited since' : 'Looks good, edited since';
+}
+
+/** What the proofreaders said: { group (one of PROOF), text, people }. Notes count until an editor marks them done. */
+export function proofCheck(row) {
+  const proofs = row.proofs ?? [];
+  const people = new Set(proofs.map((p) => p.by.toLowerCase())).size;
+  const waiting = proofs.filter((p) => p.text && !p.done);
+  const group = waiting.some((p) => !p.ok) ? 'Needs fixing' : waiting.length ? 'Notes to read' : PROOF[Math.min(people, 2)];
+  const count = `${people} ${people === 1 ? 'check' : 'checks'}`;
+  const changed = Number(row.submission.contentVersion ?? row.submission.editedVersion) || 0;
+  const edited = people && proofs.every((p) => p.version < changed) ? ', edited since' : '';
+  return { group, people, text: `${!people ? group : waiting.length ? `${group} (${count})` : count}${edited}` };
 }
 
 /** One entry for each recipe: the words in each column, plus what else a search should find (IDs and full names). */
@@ -46,6 +59,7 @@ export function entries(rows) {
       status: row.status,
       updated: row.updated || row.created,
       check: flags(s, { ancestorCounts: counts, overCap: late.has(row.id), approved: row.status === 'approved' }),
+      proof: proofCheck(row),
       final: finalCheck(row),
     };
   });
@@ -58,6 +72,7 @@ export function filterEntries(list, wanted = {}) {
     && has('relative', e.relative, e.relativeSearch)
     && (!wanted.chapter || e.chapter === wanted.chapter)
     && (!wanted.status || e.status === wanted.status)
+    && (!wanted.proof || e.proof.group === wanted.proof)
     && (!wanted.final || e.final.startsWith(wanted.final)) // "Needs fixing" finds the edited ones too
     && (!wanted.check || (wanted.check === NOTHING_TO_CHECK ? !e.check.length : e.check.includes(wanted.check))));
 }
@@ -71,6 +86,7 @@ const COMPARE = {
   status: (a, b) => STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status), // the order the work goes in
   updated: (a, b) => a.updated.localeCompare(b.updated),
   check: (a, b) => a.check.length - b.check.length,
+  proof: (a, b) => PROOF.indexOf(a.proof.group) - PROOF.indexOf(b.proof.group) || a.proof.people - b.proof.people,
   final: (a, b) => FINAL.indexOf(a.final) - FINAL.indexOf(b.final),
 };
 
@@ -83,6 +99,7 @@ export const DIRECTIONS = {
   status: ['New first', 'Excluded first'],
   updated: ['Oldest first', 'Newest first'],
   check: ['Fewest first', 'Most first'],
+  proof: ['Not checked first', 'Needs fixing first'],
   final: ['No answer first', 'Needs fixing first'],
 };
 export const SORT_LEVELS = 3;

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.0 (28 December 2026)
+
+App and storage script. Deploy `Code.gs` 0.8.0 before uploading the app.
+
+- A proofreading page, `proofread.html`. Volunteers sign in with WikiTree, read the approved recipes as they will print, choose "Looks good" or "Needs fixing", and leave notes.
+- Several people can check each recipe. The recipes with the fewest readers come first, and each person sees what others said only after their own check.
+- The list of proofreaders is the first column of a new "Proofreaders" tab in the sheet. Adding or removing someone works straight away. Proofreaders see only what is printed and can't change a recipe. They have no access to the editors' page.
+- Every check is a line in a new "Proofreading" tab. The script makes both tabs the first time an editor opens the recipe list.
+- The editors' list has a Proofreading column to sort and filter, and each recipe shows its checks and notes, with a button to mark notes as done.
+- ⅓, ⅔, ⅛, and similar fractions print in Roboto, like ½ and ¼.
+
 ## 0.7.2 (26 December 2026)
 
 App only. The storage script stays at 0.7.1.

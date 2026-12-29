@@ -1,3 +1,10 @@
+/* The Roboto the pages load has ½, ¼, and ¾, but not ⅓, ⅔, or ⅛. These add them. */
+@font-face { font-family: Roboto; font-style: normal; font-weight: 400; font-display: swap; src: url(https://cdn.jsdelivr.net/npm/@fontsource/roboto@5.2.5/files/roboto-symbols-400-normal.woff2) format('woff2'); unicode-range: U+2150-215F; }
+@font-face { font-family: Roboto; font-style: italic; font-weight: 400; font-display: swap; src: url(https://cdn.jsdelivr.net/npm/@fontsource/roboto@5.2.5/files/roboto-symbols-400-italic.woff2) format('woff2'); unicode-range: U+2150-215F; }
+@font-face { font-family: Roboto; font-style: normal; font-weight: 500; font-display: swap; src: url(https://cdn.jsdelivr.net/npm/@fontsource/roboto@5.2.5/files/roboto-symbols-500-normal.woff2) format('woff2'); unicode-range: U+2150-215F; }
+@font-face { font-family: Roboto; font-style: normal; font-weight: 700; font-display: swap; src: url(https://cdn.jsdelivr.net/npm/@fontsource/roboto@5.2.5/files/roboto-symbols-700-normal.woff2) format('woff2'); unicode-range: U+2150-215F; }
+@font-face { font-family: Roboto; font-style: italic; font-weight: 700; font-display: swap; src: url(https://cdn.jsdelivr.net/npm/@fontsource/roboto@5.2.5/files/roboto-symbols-700-italic.woff2) format('woff2'); unicode-range: U+2150-215F; }
+
 /* The printed page: KDP 6 x 9 in with bleed (6.125 x 9.25 in). Left pages bleed on the left, right pages on the right.
    Gutter 0.75 in suits up to 700 pages, so a recipe fits the same way in the preview and in the finished book. */
 .page {

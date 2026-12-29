@@ -7,6 +7,9 @@
  * Who can open the editors' page: the WikiTree IDs in EDITORS below, once WikiTree itself confirms the sign-in.
  * To add someone without a new deployment, put their ID in a script property named EDITORS (commas between IDs).
  *
+ * Who can open the proofreading page: the WikiTree IDs in the first column of the sheet's Proofreaders tab, and the
+ * editors. Proofreaders see approved recipes as they will print, and can only add a check. They never get editor access.
+ *
  * Nothing is ever overwritten: every change writes a new numbered file in that recipe's folder.
  * No email addresses are collected.
  */
@@ -19,11 +22,15 @@ var CHANGES_CLOSE = '2027-01-06'; // last day for members to change a recipe alr
 var COLUMNS = ['id', 'created', 'updated', 'status', 'contributorId', 'title', 'category', 'version', 'fileId', 'folderId', 'tokenHash', 'notes', 'data', 'finalCheck'];
 var CHECK_CLOSES = '2027-01-18'; // last day for a member to answer the final check of their pages; a CHECK_CLOSES script property replaces it. Also in app/check.html
 var MAX_ANSWERS = 20; // final check answers for each recipe; more are refused, so no one's words are dropped
+var PROOFREADERS = { name: 'Proofreaders', columns: ['WikiTree ID', 'Notes (only for you)'] }; // one person on each row, kept by hand
+var PROOFS = { name: 'Proofreading', columns: ['id', 'at', 'recipeId', 'title', 'version', 'proofreader', 'vote', 'notes', 'done'] }; // one check on each row, added by this script
+var VOTES = { good: 'Looks good', fix: 'Needs fixing' };
+var MAX_PROOFS = 20; // checks one person can send for one recipe
 var STATUSES = ['new', 'needs changes', 'approved', 'excluded'];
 var MAX_REQUEST = 14000000;
 var MAX_PHOTO_BYTES = 5000000;
 var PHOTO_PLACES = ['top-left', 'top-right', 'top', 'bottom-left', 'bottom-right', 'bottom'];
-var SCRIPT_VERSION = '0.7.1';
+var SCRIPT_VERSION = '0.8.0';
 // The WikiTree Team, as in the Marathon Kit and the What's Happening Kit.
 var EDITORS = ['Bech-2', 'Brown-8212', 'Casey-1', 'Fiscus-32', 'Harris-5439', 'Ko-31', 'Langholf-2', 'Nelson-3486', 'Robinson-27225', 'Trtnik-2', 'Weatherall-96', 'Whitten-1'];
 var WT_API = 'https://api.wikitree.com/api.php';
@@ -32,7 +39,7 @@ var SIGNED_IN_SECONDS = 21600; // six hours from the last request, the longest G
 var TERMS_VERSION = '2026-11-30.2'; // must match app/js/recipe.js; change both with app/terms.html
 // The most each part of a recipe may hold. Must match LIMITS in app/js/recipe.js (a test compares them).
 var LIMITS = { title: 70, story: 4000, yield: 60, ingredients: 60, ingredientLine: 200, directions: 6000, directionLines: 100, source: 200, caption: 90, credit: 160, relationship: 60, name: 150 };
-var MAX_FIX = 2000; // what a member may write in the final check. Must match the box in app/check.html
+var MAX_FIX = 2000; // what a member or a proofreader may write in one check. Must match the boxes in app/check.html and app/proofread.html
 var PRINTABLE_TYPES = ['public', 'limited']; // relatives who have died: the only ones that can go in the book
 
 /** Run once from the editor. Safe to run again: it keeps what already exists. */
@@ -85,6 +92,10 @@ function doPost(e) {
       save: editor_(save_),
       settings: editor_(settings_),
       saveSettings: editor_(saveSettings_),
+      proofDone: editor_(proofDone_),
+      proofList: proofreader_(proofList_),
+      proofOpen: proofreader_(proofOpen_),
+      proofSend: proofreader_(proofSend_),
     };
     if (!actions.hasOwnProperty(body.action)) fail_('Unknown request.', 'unknown');
     return reply_(actions[body.action](body));
@@ -139,7 +150,7 @@ function publicStatus_() {
   return status;
 }
 
-// ---- who is an editor ----
+// ---- who is an editor, and who is a proofreader ----
 
 function editors_() {
   var added = PropertiesService.getScriptProperties().getProperty('EDITORS') || '';
@@ -149,6 +160,27 @@ function editors_() {
 function onList_(id) {
   return editors_().some(function (editor) { return sameId_(editor, id); });
 }
+
+/** The Proofreaders tab is read each time, so adding or removing someone works straight away. A pasted profile address works too. */
+function isProofreader_(id) {
+  return onList_(id) || tabRows_(PROOFREADERS).some(function (line) { return sameId_(typedId_(line[0]), id); });
+}
+
+function typedId_(text) {
+  if (text.indexOf('/wiki/') < 0) return text;
+  var end = text.replace(/^.*\/wiki\//, '').replace(/[?#].*$/, '');
+  try {
+    return decodeURIComponent(end); // a copied address spells ü as %C3%BC
+  } catch (error) {
+    return end;
+  }
+}
+
+/** The two kinds of sign-in are kept apart, so a proofreader's never opens anything of the editors'. */
+var ROLES = {
+  editor: { allowed: onList_, code: 'not-editor', refusal: 'which is not on the cookbook’s list of editors' },
+  proofreader: { allowed: isProofreader_, code: 'not-proofreader', refusal: 'which is not on the cookbook’s list of proofreaders' },
+};
 
 function askWikiTree_(params) {
   params.appId = WT_APP;
@@ -160,6 +192,7 @@ function askWikiTree_(params) {
 /** The page passes on the one-time code WikiTree gave the browser, and WikiTree itself says whose it is. */
 function login_(body) {
   var authcode = String(body.authcode || '');
+  var role = body.role === 'proofreader' ? 'proofreader' : 'editor';
   var again = 'The WikiTree sign-in didn’t work. Please try again.';
   if (!/^[\w.~%+\/=-]{4,500}$/.test(authcode)) fail_(again, 'login');
   var answer;
@@ -171,28 +204,30 @@ function login_(body) {
   }
   if (!/^success$/i.test(String(answer.result)) || !answer.username) fail_(again, 'login');
   var id = String(answer.username);
-  if (!onList_(id)) fail_('You are signed in to WikiTree as ' + id + ', which is not on the cookbook’s list of editors. If it should be, ask Azure Robinson (Robinson-27225) to add you.', 'not-editor');
+  if (!ROLES[role].allowed(id)) fail_('You are signed in to WikiTree as ' + id + ', ' + ROLES[role].refusal + '. If it should be, ask Azure Robinson (Robinson-27225) to add you.', ROLES[role].code);
   var session = Utilities.getUuid() + Utilities.getUuid();
-  CacheService.getScriptCache().put('editor:' + session, id, SIGNED_IN_SECONDS);
+  CacheService.getScriptCache().put(role + ':' + session, id, SIGNED_IN_SECONDS);
   return { ok: true, session: session, id: id };
 }
 
-function sessionKey_(body) {
-  return /^[\w-]{20,100}$/.test(String(body.session || '')) ? 'editor:' + body.session : '';
+function sessionKey_(body, role) {
+  return /^[\w-]{20,100}$/.test(String(body.session || '')) ? role + ':' + body.session : '';
 }
 
 function logout_(body) {
-  var key = sessionKey_(body);
-  if (key) CacheService.getScriptCache().remove(key);
+  Object.keys(ROLES).forEach(function (role) {
+    var key = sessionKey_(body, role);
+    if (key) CacheService.getScriptCache().remove(key);
+  });
   return { ok: true };
 }
 
 /** Whose sign-in this is. The list is read each time, so taking someone off it works straight away. */
-function signedIn_(body) {
-  var key = sessionKey_(body);
+function signedIn_(body, role) {
+  var key = sessionKey_(body, role);
   var cache = CacheService.getScriptCache();
   var id = key ? cache.get(key) : null;
-  if (!id || !onList_(id)) fail_('Your sign-in has ended. Please sign in again.', 'signed-out');
+  if (!id || !ROLES[role].allowed(id)) fail_('Your sign-in has ended. Please sign in again.', 'signed-out');
   cache.put(key, id, SIGNED_IN_SECONDS);
   return id;
 }
@@ -206,13 +241,18 @@ function isEditor_(code) {
 function editor_(handler) {
   return function (body) {
     if (body.session) {
-      signedIn_(body);
+      signedIn_(body, 'editor');
     } else if (!isEditor_(body.code)) {
       Utilities.sleep(1500); // slow down guessing
       fail_('That editor code is not right.', 'bad-code');
     }
     return handler(body);
   };
+}
+
+/** The handler is told who is asking: the ID WikiTree confirmed, never one the page sends. */
+function proofreader_(handler) {
+  return function (body) { return handler(body, signedIn_(body, 'proofreader')); };
 }
 
 // ---- checking what arrives ----
@@ -339,6 +379,24 @@ function checkPhotos_(photos, previous) {
 
 function sheet_() {
   return SpreadsheetApp.openById(prop_('SHEET_ID')).getSheets()[0];
+}
+
+/** The lines of one of the other tabs, as text, the heading too: sorting the sheet can move it anywhere. A tab that isn't there yet has none. */
+function tabRows_(tab) {
+  var sheet = SpreadsheetApp.openById(prop_('SHEET_ID')).getSheetByName(tab.name);
+  return sheet ? sheet.getDataRange().getValues().map(function (line) { return tab.columns.map(function (_, c) { return String(line[c] === undefined ? '' : line[c]).trim(); }); }) : [];
+}
+
+/** Call inside withLock_. A new tab goes last: the recipes must stay on the first one. */
+function tab_(tab) {
+  var book = SpreadsheetApp.openById(prop_('SHEET_ID'));
+  var sheet = book.getSheetByName(tab.name);
+  if (!sheet) sheet = book.insertSheet(tab.name, book.getSheets().length);
+  if (!sheet.getLastRow()) {
+    sheet.appendRow(tab.columns);
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
 }
 
 function rows_() {
@@ -533,24 +591,33 @@ function answers_(row) {
   }
 }
 
-/** The recipe as it will print, for the page behind the private link. Only what is printed is given out. */
-function check_(body) {
-  var row = findByKey_(body);
-  var sub = mustRead_(row);
+/** The contributor as credited in the book: a name or ID they chose not to print is left out. */
+function printedContributor_(c) {
+  var name = c.credit === 'id' ? '' : c.credit === 'first' ? c.name.split(/\s+/)[0] : c.name;
+  return { wtId: c.credit === 'first' && name ? 'not printed' : c.wtId, name: name, credit: c.credit };
+}
+
+/** Only what is printed, for members and proofreaders. */
+function printed_(sub) {
   var photos = sub.photos.map(function (p) {
     return { slot: p.slot, caption: p.caption, credit: p.credit, width: p.width, height: p.height, dpi: p.dpi, place: p.place, size: p.size, data: photoData_(p.fileId) };
   });
-  var c = sub.contributor;
-  var name = c.credit === 'id' ? '' : c.credit === 'first' ? c.name.split(/\s+/)[0] : c.name;
   var ancestor = {};
   ['relationship', 'wtId', 'name', 'surname', 'born', 'birthPlace', 'died', 'deathPlace', 'country'].forEach(function (key) { ancestor[key] = sub.ancestor[key]; });
+  return { edition: sub.edition, contributor: printedContributor_(sub.contributor), ancestor: ancestor, recipe: sub.recipe, photos: photos };
+}
+
+/** The recipe as it will print, for the page behind the private link. */
+function check_(body) {
+  var row = findByKey_(body);
+  var sub = mustRead_(row);
   var last = answers_(row).pop();
   return {
     ok: true,
     version: Number(row.version),
     closed: checkClosed_(),
     answer: last ? { at: last.at, ok: last.ok, text: last.text } : null,
-    submission: { edition: sub.edition, contributor: { wtId: c.credit === 'first' && name ? 'not printed' : c.wtId, name: name, credit: c.credit }, ancestor: ancestor, recipe: sub.recipe, photos: photos },
+    submission: printed_(sub),
   };
 }
 
@@ -576,15 +643,114 @@ function answerCheck_(body) {
   });
 }
 
+// ---- proofreading ----
+// Volunteers read the approved recipes as they will print. Each check is a new line in the Proofreading tab, so several
+// people can check a recipe, and one person can check it again. A check never changes the recipe or its status.
+
+/** Every check, oldest first, however the tab was sorted. */
+function proofs_() {
+  return tabRows_(PROOFS).map(function (line) {
+    return { id: line[0], at: line[1], recipeId: line[2], version: Number(line[4]) || 0, by: line[5], ok: line[6] !== VOTES.fix, text: line[7], done: line[8] };
+  }).filter(function (p) { return p.id && p.id !== PROOFS.columns[0] && p.recipeId && p.by; }).sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; });
+}
+
+/** The version of the recipe itself, which a new status or note doesn't change. */
+function contentVersion_(sub, row) {
+  return Number(sub.contentVersion) || Number(row.version); // a recipe stored before 0.7.0 has none: save_ gives it the same number
+}
+
+/** Proofreaders see a recipe once an editor has approved it, and not while it is being changed. */
+function findApproved_(body) {
+  var row = rows_().filter(function (r) { return r.id === String(body.id) && r.status === 'approved'; })[0];
+  if (!row) fail_('This recipe isn’t ready for proofreading right now. An editor may be working on it.', 'not-found');
+  return row;
+}
+
+function shownProof_(p) {
+  return { at: p.at, by: p.by, ok: p.ok, text: p.text, version: p.version };
+}
+
+function proofList_(body, id) {
+  var proofs = proofs_();
+  var recipes = [];
+  rows_().forEach(function (r) {
+    var sub = r.status === 'approved' ? read_(r) : null;
+    if (!sub) return;
+    var here = proofs.filter(function (p) { return p.recipeId === r.id; });
+    var people = {};
+    here.forEach(function (p) { people[p.by.toLowerCase()] = true; });
+    var mine = here.filter(function (p) { return sameId_(p.by, id); }).pop();
+    recipes.push({ id: r.id, title: sub.recipe.title, contributor: printedContributor_(sub.contributor), version: contentVersion_(sub, r), people: Object.keys(people).length, mine: mine ? shownProof_(mine) : null });
+  });
+  return { ok: true, id: id, recipes: recipes };
+}
+
+/** What others said is given out only after your own check, so that every pass is a fresh pair of eyes. */
+function proofChecks_(row, id) {
+  var here = proofs_().filter(function (p) { return p.recipeId === row.id; });
+  return here.some(function (p) { return sameId_(p.by, id); }) ? here.map(shownProof_) : [];
+}
+
+function proofOpen_(body, id) {
+  var row = findApproved_(body);
+  var sub = mustRead_(row);
+  return { ok: true, version: contentVersion_(sub, row), checks: proofChecks_(row, id), submission: printed_(sub) };
+}
+
+function proofSend_(body, id) {
+  var good = body.good === true;
+  var text = typed_(body.text, MAX_FIX, 'your notes');
+  if (!good && !text) fail_('Say what needs fixing.', 'invalid');
+  return withLock_(function () {
+    var row = findApproved_(body);
+    var version = contentVersion_(mustRead_(row), row);
+    // The pages they read may have been edited since: their check then counts for the version they saw.
+    var seen = Math.floor(Number(body.version));
+    if (!(seen >= 1 && seen <= version)) fail_('Reload this page, then send your check again.', 'invalid');
+    var mine = proofs_().filter(function (p) { return p.recipeId === row.id && sameId_(p.by, id); });
+    // When our answer is lost on the way, the page sends the same check again, with the same id.
+    var proofId = /^[\w-]{36}$/.test(String(body.proofId || '')) ? String(body.proofId) : Utilities.getUuid();
+    var arrived = mine.filter(function (p) { return p.id === proofId && p.ok === good && p.text === text; })[0];
+    if (arrived) return { ok: true, edited: seen < version, version: version, checks: proofChecks_(row, id) };
+    if (proofs_().some(function (p) { return p.id === proofId; })) proofId = Utilities.getUuid();
+    if (mine.length >= MAX_PROOFS) fail_('You have sent as many checks of this recipe as we can keep. Please message the cookbook team instead.', 'full');
+    tab_(PROOFS).appendRow([proofId, new Date().toISOString(), row.id, row.title, seen, id, good ? VOTES.good : VOTES.fix, text, ''].map(cell_));
+    SpreadsheetApp.flush();
+    return { ok: true, edited: seen < version, version: version, checks: proofChecks_(row, id) };
+  });
+}
+
+/** An editor has dealt with a proofreader's notes, or wants them back on the list. */
+function proofDone_(body) {
+  return withLock_(function () {
+    var sheet = tab_(PROOFS);
+    var wanted = String(body.proofId || 'none');
+    var line = tabRows_(PROOFS).map(function (l) { return l[0]; }).indexOf(wanted);
+    if (line < 0 || wanted === PROOFS.columns[0]) fail_('That check was not found. Reload the list.', 'not-found');
+    var done = body.done === true ? new Date().toISOString() : '';
+    sheet.getRange(line + 1, PROOFS.columns.length).setValue(cell_(done));
+    return { ok: true, done: done };
+  });
+}
+
 // ---- editors ----
+
+/** Made the first time an editor opens the list, so there is somewhere to type the proofreaders' IDs. */
+function makeTabs_() {
+  var book = SpreadsheetApp.openById(prop_('SHEET_ID'));
+  if (book.getSheetByName(PROOFREADERS.name) && book.getSheetByName(PROOFS.name)) return;
+  withLock_(function () { tab_(PROOFREADERS); tab_(PROOFS); });
+}
 
 function list_() {
   var good = [];
   var damaged = [];
   var secret = checkSecret_();
+  makeTabs_();
+  var proofs = proofs_();
   rows_().forEach(function (r) {
     var sub = read_(r);
-    if (sub) good.push({ id: r.id, created: r.created, updated: r.updated, status: r.status, version: Number(r.version), notes: r.notes, answers: answers_(r), checkKey: r.status === 'excluded' ? '' : checkKey_(r.id, secret), submission: sub });
+    if (sub) good.push({ id: r.id, created: r.created, updated: r.updated, status: r.status, version: Number(r.version), notes: r.notes, answers: answers_(r), proofs: proofs.filter(function (p) { return p.recipeId === r.id; }), checkKey: r.status === 'excluded' ? '' : checkKey_(r.id, secret), submission: sub });
     else damaged.push({ line: r.line, id: r.id, title: r.title, contributorId: r.contributorId });
   });
   return { ok: true, rows: good, damaged: damaged };

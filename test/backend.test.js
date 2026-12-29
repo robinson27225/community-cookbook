@@ -17,7 +17,7 @@ const send = (backend, submission, more = {}) => backend.post({ action: 'submit'
 
 test('open and closed follow the dates, and the team code can test while closed', () => {
   const early = loadBackend({ today: '2026-12-01' });
-  assert.deepEqual(early.get(), { ok: true, open: false, changesOpen: false, early: true, opens: '2026-12-07', closes: '2027-01-10', changesClose: '2027-01-10', version: '0.7.1', received: 0 });
+  assert.deepEqual(early.get(), { ok: true, open: false, changesOpen: false, early: true, opens: '2026-12-07', closes: '2027-01-10', changesClose: '2027-01-10', version: '0.8.0', received: 0 });
   assert.equal(send(early, recipe()).code, 'closed');
   assert.equal(send(early, recipe(), { code: 'wrong' }).code, 'closed');
   assert.ok(send(early, recipe(), { code: CODE }).ok);
@@ -193,7 +193,9 @@ test('editor actions need the code; saves make new versions and notice clashes',
   assert.deepEqual(backend.post({ action: 'settings', code: CODE }).settings.price, 12.5);
 });
 
-const ACTIONS = ['list', 'photo', 'save', 'settings', 'saveSettings'];
+const ACTIONS = ['list', 'photo', 'save', 'settings', 'saveSettings', 'proofDone'];
+const PROOF_ACTIONS = ['proofList', 'proofOpen', 'proofSend'];
+const enterProof = (backend, id, more = '') => backend.post({ action: 'login', role: 'proofreader', authcode: `code-${id}${more}` });
 const enter = (backend, id, more = '') => backend.post({ action: 'login', authcode: `code-${id}${more}` });
 
 test('editors sign in with WikiTree, which says who they are', () => {
@@ -487,4 +489,121 @@ test('a correction in the final check stays open through a status change, and th
   Object.assign(nameless.contributor, { name: '', credit: 'first' });
   assert.ok(save('new', nameless).ok);
   assert.equal(backend.post({ action: 'check', ...link }).submission.contributor.wtId, nameless.contributor.wtId);
+});
+
+// WikiTree's one-time codes have no accents in them, so ask the script itself.
+const sameTyped = (backend, id) => backend.isProofreader(id);
+
+test('proofreaders come from the sheet’s own tab, and their sign-in opens nothing of the editors’', () => {
+  const backend = loadBackend({ proofreaders: ['Reader-1', 'https://www.wikitree.com/wiki/De_La_Reader-2', '', 'https://www.wikitree.com/wiki/M%C3%BCller-12#Biography', 'https://www.wikitree.com/wiki/%E0%A4%A'] });
+  const { session, id } = enterProof(backend, 'Reader-1');
+  assert.equal(id, 'Reader-1');
+  assert.ok(enterProof(backend, 'De_La_Reader-2').ok, 'a pasted profile address works');
+  assert.ok(sameTyped(backend, 'Müller-12'), 'and one with accents');
+  assert.ok(enterProof(backend, 'Whitten-1').ok, 'editors can proofread');
+  assert.equal(enterProof(backend, 'Someone-1').code, 'not-proofreader');
+  assert.equal(enter(backend, 'Reader-1', '~2').code, 'not-editor');
+  for (const action of ACTIONS) assert.equal(backend.post({ action, session }).code, 'signed-out', action);
+  const editor = enter(backend, 'Whitten-1', '~2').session;
+  for (const action of PROOF_ACTIONS) {
+    assert.equal(backend.post({ action, session: editor }).code, 'signed-out', 'each page has its own sign-in');
+    assert.equal(backend.post({ action, code: CODE }).code, 'signed-out', action);
+    assert.equal(backend.post({ action, id: 'Reader-1' }).code, 'signed-out', action);
+  }
+  backend.tab('Proofreaders').splice(1, 1);
+  assert.equal(backend.post({ action: 'proofList', session }).code, 'signed-out', 'taken off the list');
+  assert.equal(enterProof(loadBackend(), 'Reader-1').code, 'not-proofreader', 'before the tab is there');
+  const other = enterProof(backend, 'De_La_Reader-2', '~2').session;
+  assert.ok(backend.post({ action: 'proofList', session: other }).ok);
+  backend.post({ action: 'logout', session: other });
+  assert.equal(backend.post({ action: 'proofList', session: other }).code, 'signed-out');
+});
+
+test('several people check a recipe, each with fresh eyes, and nothing about the recipe changes', () => {
+  const backend = loadBackend({ proofreaders: ['Reader-1', 'Reader-2'] });
+  const sub = recipe(0, { photos: withPhoto().photos });
+  sub.contributor.credit = 'first';
+  const first = send(backend, sub);
+  send(backend, recipe(1));
+  const list = () => backend.post({ action: 'list', code: CODE }).rows;
+  const save = (more) => { const r = list()[0]; return backend.post({ action: 'save', code: CODE, id: r.id, version: r.version, status: r.status, notes: 'a private note', ...more }); };
+  const one = enterProof(backend, 'Reader-1').session;
+  const two = enterProof(backend, 'Reader-2').session;
+  assert.deepEqual(backend.post({ action: 'proofList', session: one }).recipes, [], 'only approved recipes');
+  assert.equal(backend.post({ action: 'proofOpen', session: one, id: first.id }).code, 'not-found');
+  save({ status: 'approved' });
+  const before = [...backend.sheets.get(backend.props.get('SHEET_ID'))[1]];
+
+  const opened = backend.post({ action: 'proofOpen', session: one, id: first.id });
+  assert.equal(opened.submission.photos[0].data, JPEG);
+  const seen = JSON.stringify([opened, backend.post({ action: 'proofList', session: one })]);
+  for (const hidden of ['a private note', sub.contributor.wtId, sub.contributor.name, 'loggedInAs', 'consents', 'profileType', 'fileId', 'tokenHash', 'checkKey']) assert.ok(!seen.includes(hidden), hidden);
+  const check = (session, more) => backend.post({ action: 'proofSend', session, id: first.id, version: 1, ...more });
+  assert.equal(check(one, { good: false, text: ' ' }).code, 'invalid');
+  assert.equal(check(one, { good: false, text: 'x'.repeat(2001) }).code, 'too-long');
+  assert.equal(check(one, { good: true, version: 9 }).code, 'invalid');
+  assert.equal(check(one, { good: true, version: 'x' }).code, 'invalid');
+  const sent = check(one, { good: false, text: '=SUM(1)\nshould be 3 cups', id: first.id, by: 'Whitten-1', proofreader: 'Whitten-1' });
+  assert.equal(sent.ok, true, sent.error);
+  assert.deepEqual(sent.checks.map((c) => [c.by, c.ok, c.text]), [['Reader-1', false, '=SUM(1)\nshould be 3 cups']]);
+  assert.deepEqual(backend.post({ action: 'proofOpen', session: two, id: first.id }).checks, [], 'not before your own check');
+  assert.equal(backend.post({ action: 'proofList', session: two }).recipes[0].people, 1);
+  // The answer to a check is lost, and the page sends it again.
+  const twice = { good: true, text: 'Lovely story', proofId: 'a'.repeat(36) };
+  assert.equal(check(two, twice).checks.length, 2);
+  assert.equal(check(two, twice).checks.length, 2, 'kept once');
+  assert.deepEqual([...backend.sheets.get(backend.props.get('SHEET_ID'))[1]], before, 'the recipe’s own row is untouched');
+  assert.deepEqual([...backend.tab('Proofreading')[0]], ['id', 'at', 'recipeId', 'title', 'version', 'proofreader', 'vote', 'notes', 'done']);
+
+  const [{ proofs }] = list();
+  assert.deepEqual(proofs.map((p) => [p.by, p.ok, p.version, p.done]), [['Reader-1', false, 1, ''], ['Reader-2', true, 1, '']]);
+  assert.ok(backend.post({ action: 'proofDone', code: CODE, proofId: proofs[1].id, done: true }).done);
+  assert.deepEqual(list()[0].proofs.map((p) => Boolean(p.done)), [false, true]);
+  assert.equal(backend.post({ action: 'proofDone', code: CODE, proofId: proofs[1].id, done: false }).done, '');
+  for (const proofId of ['', 'id', 'made-up', undefined]) assert.equal(backend.post({ action: 'proofDone', code: CODE, proofId, done: true }).code, 'not-found');
+
+  const row = list()[0];
+  row.submission.recipe.title = 'Edited';
+  save({ submission: row.submission });
+  const mine = backend.post({ action: 'proofList', session: one }).recipes[0];
+  assert.ok(mine.mine.version < mine.version, 'edited since they checked it');
+  assert.equal(check(one, { good: true }).edited, true);
+  assert.equal(check(one, { good: true, version: mine.version }).edited, false);
+  for (let i = 0; i < 17; i += 1) assert.ok(check(one, { good: true }).ok);
+  assert.equal(check(one, { good: true }).code, 'full');
+  save({ status: 'needs changes' });
+  assert.equal(check(two, { good: true }).code, 'not-found');
+});
+
+test('checks survive a sorted tab, a missing heading, and a recipe from before 0.7.0', () => {
+  const backend = loadBackend({ proofreaders: ['Reader-1'] });
+  const first = send(backend, recipe());
+  const row = backend.sheets.get(backend.props.get('SHEET_ID'))[1];
+  const old = JSON.parse(row[12]);
+  delete old.contentVersion;
+  Object.assign(row, { 3: 'approved', 7: '2', 12: JSON.stringify(old) });
+  const { session } = enterProof(backend, 'Reader-1');
+  const list = () => backend.post({ action: 'list', code: CODE }).rows[0];
+  list();
+  backend.tab('Proofreading').length = 0; // the tab was made, but its heading never arrived
+  const check = (more) => backend.post({ action: 'proofSend', session, id: first.id, version: 2, ...more });
+  assert.equal(check({ good: false, text: 'one' }).checks.length, 1);
+  backend.tab('Proofreading')[1][1] = '2026-12-01T00:00:00.000Z';
+  assert.equal(check({ good: true, text: 'two' }).checks.length, 2);
+  backend.tab('Proofreading').reverse(); // newest first, with the heading at the bottom
+  assert.deepEqual(list().proofs.map((p) => p.text), ['one', 'two']);
+  assert.equal(backend.post({ action: 'proofList', session }).recipes[0].mine.text, 'two');
+  assert.ok(backend.post({ action: 'proofDone', code: CODE, proofId: list().proofs[0].id, done: true }).ok);
+  assert.deepEqual(list().proofs.map((p) => Boolean(p.done)), [true, false]);
+  backend.post({ action: 'save', code: CODE, id: first.id, version: 2, status: 'approved', notes: 'only a note' });
+  const { mine, version } = backend.post({ action: 'proofList', session }).recipes[0];
+  assert.equal(mine.version, version, 'a note is not an edit');
+});
+
+test('the editors’ list makes the two tabs once, after the recipes', () => {
+  const backend = loadBackend();
+  send(backend, recipe());
+  for (let i = 0; i < 2; i += 1) assert.equal(backend.post({ action: 'list', code: CODE }).rows.length, 1);
+  assert.deepEqual(backend.tab('Proofreaders').map((r) => [...r]), [['WikiTree ID', 'Notes (only for you)']]);
+  assert.equal(backend.tab('Proofreading').length, 1);
 });

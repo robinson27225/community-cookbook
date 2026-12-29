@@ -43,6 +43,14 @@ a:visited { color: #800080; }
 .page-frame { margin: 0 auto; overflow: hidden; box-shadow: 0 1px 8px rgba(0, 0, 0, 0.18); background: #fff; }
 .page-frame > .page { transform-origin: top left; }
 .answer, .sent-text { white-space: pre-line; overflow-wrap: anywhere; }
+/* Proofreading. */
+.proofs h3 { font-size: 1rem; color: var(--wt-dark); }
+.banner.proof { margin-bottom: 0.5rem; font-size: 0.9rem; }
+.proof-list { list-style: none; margin: 0; padding: 0; }
+.proof-list li { display: flex; flex-wrap: wrap; gap: 0.1rem 1rem; align-items: center; padding: 0.35rem 0; border-top: 1px solid #dedecb; }
+.proof-list li:first-child { border-top: 0; }
+.proof-list button { flex: 1 1 14rem; padding: 0.25rem 0; text-align: left; }
+.proof-list span { font-size: 0.85rem; color: #555; }
 .check-pages .preview { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); max-width: 1220px; }
 .preview-stage { position: absolute; left: -9999px; top: 0; visibility: hidden; }
 .fit { padding: 0.35rem 0.6rem; margin-bottom: 0.4rem; border-radius: 6px; font-size: 0.9rem; }

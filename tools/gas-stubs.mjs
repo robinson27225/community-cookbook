@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import vm from 'node:vm';
 
-export function loadBackend({ today = '2026-12-10', opens = '2026-12-07', closes = '2027-01-10', changesClose = '', code = 'test-editor-code', editors = '' } = {}) {
+export function loadBackend({ today = '2026-12-10', opens = '2026-12-07', closes = '2027-01-10', changesClose = '', code = 'test-editor-code', editors = '', proofreaders = [] } = {}) {
   const files = new Map(); // id -> { name, bytes, folder }
   const folders = new Map(); // id -> { name, parent }
   const sheets = new Map(); // id -> rows
@@ -39,12 +39,27 @@ export function loadBackend({ today = '2026-12-10', opens = '2026-12-07', closes
     if (v.startsWith('=')) throw new Error(`A formula reached the sheet: ${v}`);
     return v.startsWith("'") ? v.slice(1) : v;
   });
-  const sheetHandle = (id) => ({
-    appendRow: (values) => sheets.get(id).push(asStored(values)),
-    getDataRange: () => ({ getValues: () => sheets.get(id).map((r) => [...r]) }),
+  const tabs = new Map(); // "sheet id/tab name" -> rows, for every tab but the first, whose rows are under the id alone
+  const book = (id) => ({
+    getId: () => id,
+    getSheets: () => [sheetHandle(id), ...[...tabs.keys()].filter((k) => k.startsWith(`${id}/`)).map((k) => sheetHandle(k, tabs))],
+    getSheetByName: (name) => (tabs.has(`${id}/${name}`) ? sheetHandle(`${id}/${name}`, tabs) : null),
+    insertSheet: (name, at) => {
+      if (!state.locked) throw new Error('a tab was added without the lock');
+      if (at < 1) throw new Error('a new tab would take the place of the recipes');
+      if (tabs.has(`${id}/${name}`)) throw new Error('that tab is already there');
+      tabs.set(`${id}/${name}`, []);
+      return sheetHandle(`${id}/${name}`, tabs);
+    },
+  });
+  const sheetHandle = (id, all = sheets) => ({
+    appendRow: (values) => all.get(id).push(asStored(values)),
+    getDataRange: () => ({ getValues: () => all.get(id).map((r) => [...r]) }),
+    getLastRow: () => all.get(id).length,
+    setFrozenRows: () => {},
     getRange: (line, column) => ({
-      setValues: ([values]) => { sheets.get(id)[line - 1] = asStored(values); },
-      setValue: (value) => { [sheets.get(id)[line - 1][column - 1]] = asStored([value]); },
+      setValues: ([values]) => { all.get(id)[line - 1] = asStored(values); },
+      setValue: (value) => { [all.get(id)[line - 1][column - 1]] = asStored([value]); },
     }),
   });
 
@@ -58,8 +73,8 @@ export function loadBackend({ today = '2026-12-10', opens = '2026-12-07', closes
     },
     SpreadsheetApp: {
       flush: () => { if (!state.locked) throw new Error('flush after the lock was released'); state.flushes += 1; },
-      create: (name) => { const id = ID(); sheets.set(id, []); files.set(id, { name, bytes: Buffer.alloc(0), folder: 'root' }); return { getId: () => id, getSheets: () => [sheetHandle(id)] }; },
-      openById: (id) => ({ getSheets: () => [sheetHandle(id)] }),
+      create: (name) => { const id = ID(); sheets.set(id, []); files.set(id, { name, bytes: Buffer.alloc(0), folder: 'root' }); return book(id); },
+      openById: book,
     },
     LockService: { getScriptLock: () => ({ tryLock: () => { if (state.locked) return false; state.locked = true; return true; }, releaseLock: () => { state.locked = false; } }) },
     Utilities: {
@@ -95,9 +110,13 @@ export function loadBackend({ today = '2026-12-10', opens = '2026-12-07', closes
   if (code) props.set('EDITOR_CODE', code);
   if (editors) props.set('EDITORS', editors);
   context.setup();
+  if (proofreaders.length) tabs.set(`${props.get('SHEET_ID')}/Proofreaders`, [['WikiTree ID', 'Notes (only for you)'], ...proofreaders.map((id) => [id, ''])]);
 
   return {
-    state, files, folders, sheets, props, cache,
+    state, files, folders, sheets, tabs, props, cache,
+    isProofreader: (id) => context.isProofreader_(id),
+    /** The rows of another tab, by its name. */
+    tab: (name) => tabs.get(`${props.get('SHEET_ID')}/${name}`),
     post: (body) => JSON.parse(context.doPost({ postData: { contents: typeof body === 'string' ? body : JSON.stringify(body) } }).text),
     get: () => JSON.parse(context.doGet().text),
   };

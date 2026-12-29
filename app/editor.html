@@ -71,6 +71,7 @@
               <th scope="col"><button type="button" class="sort" data-sort="status">Status</button></th>
               <th scope="col"><button type="button" class="sort" data-sort="updated">Updated</button></th>
               <th scope="col"><button type="button" class="sort" data-sort="check">Check</button></th>
+              <th scope="col"><button type="button" class="sort" data-sort="proof">Proofreading</button></th>
               <th scope="col"><button type="button" class="sort" data-sort="final">Final check</button></th>
             </tr>
             <tr class="filters">
@@ -81,6 +82,7 @@
               <td><select class="form-select form-select-sm" data-filter="status" aria-label="Show status"></select></td>
               <td></td>
               <td><select class="form-select form-select-sm" data-filter="check" aria-label="Show check"></select></td>
+              <td><select class="form-select form-select-sm" data-filter="proof" aria-label="Show proofreading"></select></td>
               <td><select class="form-select form-select-sm" data-filter="final" aria-label="Show final check"></select></td>
             </tr>
           </thead>
@@ -114,6 +116,7 @@
             </div>
             <div class="mb-3"><label class="form-label" for="Notes">Notes for editors (not printed)</label><textarea class="form-control" id="Notes" rows="2" maxlength="2000"></textarea></div>
             <div class="banner" id="Answer" hidden></div>
+            <section class="proofs" id="Proofs" aria-label="Proofreading" hidden></section>
             <p class="small">Before approving, check that the recipe, story, source note, captions, photo credits, and photos name or show no living person except the contributor.</p>
             <div id="Person" class="row g-2 mb-3"></div>
             <div id="Edit-recipe"></div>

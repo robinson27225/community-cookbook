@@ -18,7 +18,7 @@ import { countryFromPlace, countryName, countryList, flagUri, isFlagCode, curren
 import { FLAGS } from '../app/js/flags.js';
 import { categorize } from '../app/js/categories.js';
 import { recipeBlocks, countUnits, tidyCut } from '../app/js/blocks.js';
-import { entries, filterEntries, sortEntries, nextSort, setSort, keptSort, checksFound, finalCheck, NOTHING_TO_CHECK } from '../app/js/queue.js';
+import { entries, filterEntries, sortEntries, nextSort, setSort, keptSort, checksFound, finalCheck, proofCheck, NOTHING_TO_CHECK } from '../app/js/queue.js';
 import { PEOPLE, view, answer } from '../tools/mock-wikitree.mjs';
 import { fictional } from '../tools/fictional.mjs';
 
@@ -660,6 +660,19 @@ test('the editors’ list shows what each member said in the final check, and ne
   const list = entries(rows);
   assert.deepEqual(filterEntries(list, { final: 'Needs fixing' }).map((e) => e.row.id), ['3', '5', '6', '7']);
   assert.deepEqual(sortEntries(list, [{ key: 'final', down: true }]).map((e) => e.row.id), ['3', '5', '6', '7', '4', '2', '1']);
+});
+
+test('the editors’ list counts the proofreaders of each recipe, and notes wait until they are marked done', () => {
+  const say = (by, version, ok = true, text = '', done = '') => ({ id: by, by, version, ok, text, done });
+  const row = (id, proofs) => ({ id, status: 'approved', created: `2026-12-0${id}T00:00:00Z`, proofs, submission: { ...fictional(1)[0].submission, contentVersion: 3 } });
+  const rows = [
+    row('1', undefined), row('2', [say('A-1', 3)]), row('3', [say('A-1', 3), say('a-1', 3), say('B-2', 3)]), row('4', [say('A-1', 2)]),
+    row('5', [say('A-1', 3, true, 'a thought')]), row('6', [say('A-1', 3, false, 'fix it'), say('B-2', 3)]), row('7', [say('A-1', 2, false, 'fix it', '2027-01-09')]),
+  ];
+  assert.deepEqual(rows.map((r) => proofCheck(r).text), ['Not checked', '1 check', '2 checks', '1 check, edited since', 'Notes to read (1 check)', 'Needs fixing (2 checks)', '1 check, edited since']);
+  const list = entries(rows);
+  assert.deepEqual(filterEntries(list, { proof: '1 check' }).map((e) => e.row.id), ['2', '4', '7']);
+  assert.deepEqual(sortEntries(list, [{ key: 'proof', down: true }]).map((e) => e.row.id), ['6', '5', '3', '2', '4', '7', '1']);
 });
 
 test('approving a recipe settles the notes that are an editor\u2019s call, and only those', () => {

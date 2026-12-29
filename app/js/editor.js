@@ -2,7 +2,7 @@
 import { VERSION } from './config.js';
 import { Backend, BackendError } from './api.js';
 import { photosToSend, RECIPE_CAP } from './recipe.js';
-import { entries, filterEntries, sortEntries, nextSort, setSort, keptSort, checksFound, finalCheck, FINAL, STATUSES, COLUMNS, DIRECTIONS, SORT_LEVELS, NOTHING_TO_CHECK } from './queue.js';
+import { entries, filterEntries, sortEntries, nextSort, setSort, keptSort, checksFound, finalCheck, proofCheck, PROOF, FINAL, STATUSES, COLUMNS, DIRECTIONS, SORT_LEVELS, NOTHING_TO_CHECK } from './queue.js';
 import { CATEGORIES } from './categories.js';
 import { PRINTABLE_TYPES } from './privacy.js';
 import { recipeFields, makePreview, debounce } from './recipeform.js';
@@ -116,7 +116,7 @@ function drawQueue() {
     first.append(title);
     const found = el('td');
     for (const f of entry.check) found.append(el('span', 'flag', f));
-    line.append(first, el('td', '', entry.contributor), el('td', '', entry.relative), el('td', '', entry.chapter), el('td', '', entry.status), el('td', 'text-nowrap', shortDate(entry.updated)), found, el('td', '', entry.final));
+    line.append(first, el('td', '', entry.contributor), el('td', '', entry.relative), el('td', '', entry.chapter), el('td', '', entry.status), el('td', 'text-nowrap', shortDate(entry.updated)), found, el('td', '', entry.proof.text), el('td', '', entry.final));
     line.addEventListener('click', () => openRow(entry.row));
     $('Queue').append(line);
   }
@@ -177,6 +177,7 @@ function setUpList() {
   const fill = (key, values) => document.querySelector(`[data-filter="${key}"]`).append(new Option('all', ''), ...values.map((v) => new Option(v)));
   fill('chapter', CATEGORIES);
   fill('status', STATUSES);
+  fill('proof', PROOF);
   fill('final', FINAL);
   try {
     const kept = JSON.parse(sessionStorage.getItem(LIST_KEY) || 'null');
@@ -201,6 +202,8 @@ async function loadList() {
   const answer = await call('list');
   rows = answer.rows.sort((a, b) => a.created.localeCompare(b.created));
   drawQueue();
+  const again = open && rows.find((r) => r.id === open.id);
+  if (again) showProofs(again); // new checks may have come in
   const damaged = answer.damaged ?? [];
   $('Damaged').hidden = !damaged.length;
   $('Damaged').textContent = damaged.length ? `Not shown, because their row in the sheet is damaged: ${damaged.map((d) => `row ${d.line} (${d.title || 'no title'}, ${d.contributorId || 'no ID'})`).join('; ')}. The numbered files in Drive are safe.` : '';
@@ -244,6 +247,41 @@ function showAnswer(row) {
   const now = finalCheck(row);
   $('Answer').className = `banner answer ${now === 'Looks good' ? 'green' : 'gold'}`;
   $('Answer').textContent = [`Final check: ${now.toLowerCase()}.`, ...answers.map((a) => `${shortDate(a.at)}: ${a.ok ? 'Looks good.' : a.text}`)].join('\n');
+}
+
+// ---- proofreading ----
+
+/** Every check of this recipe, the newest first, with a button to mark its notes as done. */
+function showProofs(row) {
+  const proofs = [...(row.proofs ?? [])].reverse();
+  const box = $('Proofs');
+  box.hidden = !proofs.length;
+  if (!proofs.length) return;
+  const changed = Number(row.submission.contentVersion ?? row.submission.editedVersion) || 0;
+  box.replaceChildren(el('h3', '', `Proofreading: ${proofCheck(row).text}`));
+  for (const p of proofs) {
+    const waiting = p.text && !p.done;
+    const item = el('div', `banner proof ${!waiting ? 'green' : p.ok ? 'gold' : 'red'}`);
+    item.append(el('strong', '', `${p.by}, ${shortDate(p.at)}: ${p.ok ? 'looks good' : 'needs fixing'}${p.version < changed ? ' (the recipe was edited since)' : ''}`));
+    if (p.text) {
+      item.append(el('div', 'sent-text', p.text));
+      const button = el('button', 'btn btn-secondary btn-sm mt-1', p.done ? 'Not done after all' : 'Mark as done');
+      button.type = 'button';
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          p.done = (await call('proofDone', { proofId: p.id, done: !p.done })).done;
+          drawQueue();
+          if (open?.id === row.id) showProofs(row);
+        } catch (error) {
+          button.disabled = false;
+          if (open?.id === row.id) $('Save-result').textContent = error.message;
+        }
+      });
+      item.append(button);
+    }
+    box.append(item);
+  }
 }
 
 function personFields(sub) {
@@ -309,6 +347,7 @@ async function openRow(row) {
     $('Status-pick').value = status;
     $('Notes').value = notes;
     showAnswer(row);
+    showProofs(row);
     $('Draft-box').hidden = true;
     $('Save-result').textContent = '';
     personFields(sub);
@@ -346,7 +385,7 @@ async function save(event) {
     if (row) Object.assign(row, { updated: new Date().toISOString(), status, notes, version: answer.version, checkKey: answer.checkKey, submission: answer.submission });
     Object.assign(mine, { status, notes, version: answer.version });
     unsaved = false;
-    if (row) showAnswer(row);
+    if (row) { showAnswer(row); showProofs(row); }
     drawQueue();
     mine.sub = await withPhotos(answer.submission);
     personFields(mine.sub);
