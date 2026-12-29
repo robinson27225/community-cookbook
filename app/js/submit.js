@@ -446,13 +446,14 @@ async function readStatus() {
     const changesOpen = answer.changesOpen ?? open;
     const changesClose = answer.changesClose ?? answer.closes;
     const later = changesClose > answer.closes;
-    const changesUntil = `${niceDate(changesClose)} at 5 PM ET`;
+    // Closes at midnight: CLOSING_TIME in Code.gs. "The end of" says which midnight.
+    const changesUntil = `midnight ET at the end of ${niceDate(changesClose)}`;
     const text = open
-      ? `Recipes are open until ${niceDate(answer.closes)} at 5 PM ET. One recipe for each member, and the first edition is planned for ${RECIPE_CAP}.${later ? ` Once you have sent yours, you can change it until ${changesUntil}.` : ''}`
+      ? `Recipes are open until midnight ET at the end of ${niceDate(answer.closes)}. One recipe for each member, and the first edition is planned for ${RECIPE_CAP}.${later ? ` Once you have sent yours, you can change it until ${changesUntil}.` : ''}`
       : answer.early
         ? `Recipes open on ${niceDate(answer.opens)}. You can prepare yours now: it is kept in this browser.`
-        : `Recipes for the ${EDITION} edition closed on ${niceDate(answer.closes)} at 5 PM ET.${later && changesOpen ? ` If you sent one, you can change it until ${changesUntil}, in the browser you sent it from.` : ''}`;
-    status = { open, changesOpen, message: open ? '' : text, changesMessage: answer.early ? text : `Changes closed on ${changesUntil}.`, changesUntil };
+        : `Recipes for the ${EDITION} edition closed at midnight ET at the end of ${niceDate(answer.closes)}.${later && changesOpen ? ` If you sent one, you can change it until ${changesUntil}, in the browser you sent it from.` : ''}`;
+    status = { open, changesOpen, message: open ? '' : text, changesMessage: answer.early ? text : `Changes closed at ${changesUntil}.`, changesUntil };
     showProgress(answer.received);
     banner.className = `banner ${open ? 'green' : 'gold'}`;
     banner.textContent = text;

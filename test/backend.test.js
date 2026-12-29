@@ -17,13 +17,13 @@ const send = (backend, submission, more = {}) => backend.post({ action: 'submit'
 
 test('open and closed follow the dates, and the team code can test while closed', () => {
   const early = loadBackend({ today: '2026-12-01' });
-  assert.deepEqual(early.get(), { ok: true, open: false, changesOpen: false, early: true, opens: '2026-12-07', closes: '2027-01-10', changesClose: '2027-01-10', version: '0.8.1', received: 0 });
+  assert.deepEqual(early.get(), { ok: true, open: false, changesOpen: false, early: true, opens: '2026-12-07', closes: '2027-01-10', changesClose: '2027-01-10', version: '0.8.2', received: 0 });
   assert.equal(send(early, recipe()).code, 'closed');
   assert.equal(send(early, recipe(), { code: 'wrong' }).code, 'closed');
   assert.ok(send(early, recipe(), { code: CODE }).ok);
   assert.ok(loadBackend({ today: '2027-01-10' }).get().open);
-  assert.ok(send(loadBackend({ today: '2027-01-10 16:59' }), recipe()).ok);
-  const closing = loadBackend({ today: '2027-01-10 17:00' });
+  assert.ok(send(loadBackend({ today: '2027-01-10 23:59' }), recipe()).ok);
+  const closing = loadBackend({ today: '2027-01-11 00:00' });
   assert.equal(closing.get().open, false);
   assert.equal(closing.get().early, false);
   assert.equal(send(closing, recipe()).code, 'closed');
@@ -31,11 +31,11 @@ test('open and closed follow the dates, and the team code can test while closed'
 });
 
 test('a recipe already sent can be changed for a week after new ones close', () => {
-  const backend = loadBackend({ today: '2026-12-30 16:59', closes: '2026-12-30' });
+  const backend = loadBackend({ today: '2026-12-30 23:59', closes: '2026-12-30' });
   const first = send(backend, recipe());
   assert.ok(first.ok, first.error);
   const mine = { id: first.id, token: first.token };
-  for (const now of ['2026-12-30 17:00', '2027-01-06 16:59']) {
+  for (const now of ['2026-12-31 00:00', '2027-01-06 23:59']) {
     backend.state.today = now;
     const { open, changesOpen, closes, changesClose } = backend.get();
     assert.deepEqual({ open, changesOpen, closes, changesClose }, { open: false, changesOpen: true, closes: '2026-12-30', changesClose: '2027-01-06' });
@@ -47,7 +47,7 @@ test('a recipe already sent can be changed for a week after new ones close', () 
     assert.equal(send(backend, recipe(1), mine).code, 'not-yours', 'another member in place of the first');
   }
   assert.equal(backend.get().received, 1);
-  backend.state.today = '2027-01-06 17:00';
+  backend.state.today = '2027-01-07 00:00';
   assert.equal(backend.get().changesOpen, false);
   assert.equal(send(backend, recipe(), mine).code, 'closed');
   assert.ok(send(backend, recipe(), { ...mine, code: CODE }).ok);

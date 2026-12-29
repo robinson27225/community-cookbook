@@ -87,7 +87,7 @@ Each recipe takes up to two photos, one per page.
 
 `app/js/config.js`: `LIVE_SCRIPT_URL` (the web app address from Google), version, edition year, book title, and help page.
 
-Script properties in Apps Script: `OPENS` and `CLOSES` (dates, Eastern time; recipes close at 5 PM on the `CLOSES` date, set by `CLOSING_TIME` in `Code.gs`), `EDITORS` (optional: more editors' WikiTree IDs, with commas between them), and `EDITOR_CODE` (optional backup). Members can change a recipe already sent until 5 PM on the `CHANGES_CLOSE` date in `Code.gs` (6 January 2027). To move it, add a script property named `CHANGES_CLOSE` and change the date in `app/terms.html`.
+Script properties in Apps Script: `OPENS` and `CLOSES` (dates, Eastern time; recipes close at midnight at the end of the `CLOSES` date, set by `CLOSING_TIME` in `Code.gs`), `EDITORS` (optional: more editors' WikiTree IDs, with commas between them), and `EDITOR_CODE` (optional backup). Members can change a recipe already sent until midnight at the end of the `CHANGES_CLOSE` date in `Code.gs` (6 January 2027). To move it, add a script property named `CHANGES_CLOSE` and change the date in `app/terms.html`.
 
 **Changing the contributor terms:** edit `app/terms.html` (and the permission boxes in `recipe.js` if they are affected), then change `TERMS_VERSION` in `app/js/recipe.js`, `apps-script/Code.gs`, and `tools/fictional.mjs`, and `TERMS_DATE` in `recipe.js`. The version is the date, with `.2`, `.3`, and so on for a later change the same day. Upload and deploy together. Members must tick the box again, and earlier recipes show "Agreed to earlier terms" to editors.
 

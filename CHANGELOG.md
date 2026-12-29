@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.2 (29 December 2026)
+
+App and storage script. Deploy `Code.gs` 0.8.2 before uploading the app.
+
+- New recipes and members' changes now close at midnight ET at the end of the closing date (30 December 2026 and 6 January 2027), not at 5 PM ET. Chris Whitten asked for this.
+- Answers to the final check still close at 5 PM ET on 18 January 2027.
+
 ## 0.8.1 (28 December 2026)
 
 App and storage script. Deploy `Code.gs` 0.8.1 before uploading the app: the older script would not keep the list of names.

@@ -17,9 +17,10 @@
 var FOLDER_ID = '1VJ7oTwLepaoCOWBCIdNo5gm9kRuqQY4z'; // the team folder "community-cookbook"
 var SHEET_NAME = 'Cookbook submissions';
 var TIME_ZONE = 'America/New_York';
-var CLOSING_TIME = '17:00'; // Eastern, on the CLOSES and CHANGES_CLOSE dates; the submit page says "5 PM ET" (app/js/submit.js)
+var CLOSING_TIME = '24:00'; // Eastern, on the CLOSES and CHANGES_CLOSE dates: midnight at the end of that day. The submit page says so too (app/js/submit.js)
 var CHANGES_CLOSE = '2027-01-06'; // last day for members to change a recipe already sent; a CHANGES_CLOSE script property replaces it. Also in app/terms.html
 var COLUMNS = ['id', 'created', 'updated', 'status', 'contributorId', 'title', 'category', 'version', 'fileId', 'folderId', 'tokenHash', 'notes', 'data', 'finalCheck'];
+var CHECK_CLOSING_TIME = '17:00'; // Eastern, on the CHECK_CLOSES date
 var CHECK_CLOSES = '2027-01-18'; // last day for a member to answer the final check of their pages; a CHECK_CLOSES script property replaces it. Also in app/check.html
 var MAX_ANSWERS = 20; // final check answers for each recipe; more are refused, so no one's words are dropped
 var PROOFREADERS = { name: 'Proofreaders', columns: ['WikiTree ID', 'Notes (only for you)'] }; // one person on each row, kept by hand
@@ -30,7 +31,7 @@ var STATUSES = ['new', 'needs changes', 'approved', 'excluded'];
 var MAX_REQUEST = 14000000;
 var MAX_PHOTO_BYTES = 5000000;
 var PHOTO_PLACES = ['top-left', 'top-right', 'top', 'bottom-left', 'bottom-right', 'bottom'];
-var SCRIPT_VERSION = '0.8.1';
+var SCRIPT_VERSION = '0.8.2';
 // The WikiTree Team, as in the Marathon Kit and the What's Happening Kit.
 var EDITORS = ['Bech-2', 'Brown-8212', 'Casey-1', 'Fiscus-32', 'Harris-5439', 'Ko-31', 'Langholf-2', 'Nelson-3486', 'Robinson-27225', 'Trtnik-2', 'Weatherall-96', 'Whitten-1'];
 var WT_API = 'https://api.wikitree.com/api.php';
@@ -569,7 +570,7 @@ function checkSecret_() {
 
 function checkClosed_() {
   var last = PropertiesService.getScriptProperties().getProperty('CHECK_CLOSES') || CHECK_CLOSES;
-  return Utilities.formatDate(new Date(), TIME_ZONE, 'yyyy-MM-dd HH:mm') >= last + ' ' + CLOSING_TIME;
+  return Utilities.formatDate(new Date(), TIME_ZONE, 'yyyy-MM-dd HH:mm') >= last + ' ' + CHECK_CLOSING_TIME;
 }
 
 function findByKey_(body) {
