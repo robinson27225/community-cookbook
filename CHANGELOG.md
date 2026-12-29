@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.3 (29 December 2026)
+
+App and storage script. Deploy `Code.gs` 0.8.3 before uploading the app.
+
+- Answers to the final check now close at midnight ET at the end of 18 January 2027, like the other dates.
+
 ## 0.8.2 (29 December 2026)
 
 App and storage script. Deploy `Code.gs` 0.8.2 before uploading the app.

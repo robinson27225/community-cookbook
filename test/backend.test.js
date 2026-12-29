@@ -17,7 +17,7 @@ const send = (backend, submission, more = {}) => backend.post({ action: 'submit'
 
 test('open and closed follow the dates, and the team code can test while closed', () => {
   const early = loadBackend({ today: '2026-12-01' });
-  assert.deepEqual(early.get(), { ok: true, open: false, changesOpen: false, early: true, opens: '2026-12-07', closes: '2027-01-10', changesClose: '2027-01-10', version: '0.8.2', received: 0 });
+  assert.deepEqual(early.get(), { ok: true, open: false, changesOpen: false, early: true, opens: '2026-12-07', closes: '2027-01-10', changesClose: '2027-01-10', version: '0.8.3', received: 0 });
   assert.equal(send(early, recipe()).code, 'closed');
   assert.equal(send(early, recipe(), { code: 'wrong' }).code, 'closed');
   assert.ok(send(early, recipe(), { code: CODE }).ok);
@@ -429,11 +429,11 @@ test('the final check: a private link shows the pages and takes an answer, witho
   assert.equal(row().submission.contentVersion, 1, 'approval is not a change to the recipe');
   for (let i = 0; i < 17; i += 1) assert.ok(backend.post({ action: 'answerCheck', ...link, version: 2, good: false, text: `n${i}` }).ok);
 
-  backend.state.today = '2027-01-18 16:59';
+  backend.state.today = '2027-01-18 23:59';
   assert.ok(backend.post({ action: 'answerCheck', ...link, version: 2, good: true }).ok);
   assert.equal(backend.post({ action: 'answerCheck', ...link, version: 2, good: true }).code, 'full');
   assert.equal(row().answers[0].text, '=2 cups, not 3', 'the first words are still there');
-  backend.state.today = '2027-01-18 17:00';
+  backend.state.today = '2027-01-19 00:00';
   assert.equal(backend.post({ action: 'answerCheck', ...link, version: 2, good: true }).code, 'closed');
   assert.equal(backend.post({ action: 'check', ...link }).closed, true, 'the pages still open');
 

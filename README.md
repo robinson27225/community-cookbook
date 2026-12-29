@@ -54,7 +54,7 @@ Nothing else is uploaded. `apps-script/Code.gs` is pasted into Google Apps Scrip
 - **Proofreaders** are the WikiTree IDs in the first column of the sheet's Proofreaders tab, one on each row. The tab is read on every request. They have their own kind of sign-in, which opens none of the editors' actions. They see approved recipes only, and only what is printed. The ID on a check is the one WikiTree confirmed.
 - **Proofreading checks** are lines in the Proofreading tab. The script finds a check by its `id`, so the lines can be sorted. The recipes must stay on the sheet's first tab.
 - **The final check links:** each link opens one recipe's pages without a sign-in, and can only send an answer. The key is worked out from the recipe's id and the `CHECK_SECRET` script property, which the script makes the first time an editor opens the list. It sits after the `#`, so it is not sent to the Apps server. Deleting `CHECK_SECRET` ends every link. An excluded recipe's link stops working.
-- Final check answers close on `CHECK_CLOSES` (18 January 2027, 5 PM ET). A script property with that name replaces the date; the wording in `app/check.html` must be changed with it.
+- Final check answers close on `CHECK_CLOSES` (midnight ET at the end of 18 January 2027). A script property with that name replaces the date; the wording in `app/check.html` must be changed with it.
 
 ## Page and length rules
 
