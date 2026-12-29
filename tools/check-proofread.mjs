@@ -160,6 +160,13 @@ try {
   await until('document.querySelector("#Edit-preview").innerText.includes("⅓")');
   check('thirds and eighths have a Roboto font', await run('[...document.fonts].some((f) => f.family === "Roboto" && f.unicodeRange.toUpperCase().startsWith("U+2150") && f.status === "loaded")'));
   await shoot('fractions');
+  // The thank-you page in the book.
+  await run('document.querySelector("[data-tab=Book]").click(); const t = document.getElementById("s-thanks"); t.value = "Demo Reader (Demo-Proofreader-4)\\nBo <b>Demo</b>"; document.getElementById("Build").click()');
+  await until('!document.getElementById("Outputs").hidden');
+  check('the book thanks the proofreaders by name', await run('[...document.querySelectorAll("#print-root .page.thanks li")].map((l) => l.innerText).join("|")') === 'Demo Reader (Demo-Proofreader-4)|Bo <b>Demo</b>');
+  check('and says who is missing', (await text('Build-result')).includes('not on the thank-you list: Demo-Proofreader-5.') && !(await text('Build-result')).includes('too long'));
+  await run('document.querySelector("#print-root .page.thanks").scrollIntoView()');
+  if (shots) { const { data } = await chrome.send('Page.captureScreenshot', { format: 'png' }); await writeFile(`${shots}/thanks.png`, Buffer.from(data, 'base64')); }
   if (problems.length) { failed = true; console.log('Page errors:', problems.slice(0, 5)); }
 } finally {
   await chrome.close();

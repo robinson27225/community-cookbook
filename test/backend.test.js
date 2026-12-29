@@ -17,7 +17,7 @@ const send = (backend, submission, more = {}) => backend.post({ action: 'submit'
 
 test('open and closed follow the dates, and the team code can test while closed', () => {
   const early = loadBackend({ today: '2026-12-01' });
-  assert.deepEqual(early.get(), { ok: true, open: false, changesOpen: false, early: true, opens: '2026-12-07', closes: '2027-01-10', changesClose: '2027-01-10', version: '0.8.0', received: 0 });
+  assert.deepEqual(early.get(), { ok: true, open: false, changesOpen: false, early: true, opens: '2026-12-07', closes: '2027-01-10', changesClose: '2027-01-10', version: '0.8.1', received: 0 });
   assert.equal(send(early, recipe()).code, 'closed');
   assert.equal(send(early, recipe(), { code: 'wrong' }).code, 'closed');
   assert.ok(send(early, recipe(), { code: CODE }).ok);
@@ -189,7 +189,8 @@ test('editor actions need the code; saves make new versions and notice clashes',
   assert.ok([...backend.files.values()].some((f) => f.name === 'v02-editor.json'));
   assert.equal(backend.post({ action: 'save', code: CODE, id: first.id, version: 1, status: 'approved', notes: '' }).code, 'conflict');
   assert.equal(backend.post({ action: 'settings', code: CODE }).settings, null);
-  assert.ok(backend.post({ action: 'saveSettings', code: CODE, settings: { title: 'Book', price: '12.5', art: 'x' } }).ok);
+  assert.ok(backend.post({ action: 'saveSettings', code: CODE, settings: { title: 'Book', price: '12.5', art: 'x', thanks: 'Ann Reader\nBo-2' } }).ok);
+  assert.equal(backend.post({ action: 'settings', code: CODE }).settings.thanks, 'Ann Reader\nBo-2');
   assert.deepEqual(backend.post({ action: 'settings', code: CODE }).settings.price, 12.5);
 });
 

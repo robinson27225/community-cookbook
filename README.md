@@ -93,7 +93,7 @@ Script properties in Apps Script: `OPENS` and `CLOSES` (dates, Eastern time; rec
 
 ## Making the book
 
-1. Editors' page, **Book** tab: fill in the details, then **Build the book**. Fix anything marked too long.
+1. Editors' page, **Book** tab: fill in the details (with the proofreaders to thank, who have said yes to being named), then **Build the book**. Fix anything marked too long.
 2. **Save interior PDF** and **Save cover PDF**: in Chrome choose Save as PDF, margins None, background graphics on.
 3. Choose each saved file under the buttons. This sets the exact page size (Chrome is a fraction of a point off) and downloads a `-kdp.pdf` copy.
 4. A person uploads those to KDP and checks them in its previewer.

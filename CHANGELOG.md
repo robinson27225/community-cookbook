@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.1 (28 December 2026)
+
+App and storage script. Deploy `Code.gs` 0.8.1 before uploading the app: the older script would not keep the list of names.
+
+- A Thank You page for the proofreaders, near the end of the book. On the Book tab, type the names as people want them printed, one on each line.
+- Building the book says who proofread a recipe but is not on that list.
+
 ## 0.8.0 (28 December 2026)
 
 App and storage script. Deploy `Code.gs` 0.8.0 before uploading the app.

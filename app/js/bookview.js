@@ -7,6 +7,7 @@ export const DEFAULT_SETTINGS = {
   subtitle: `Family recipes shared by WikiTree members, ${EDITION} edition`,
   publisher: '',
   welcome: '',
+  thanks: '',
   back: 'Every recipe here is connected to an ancestor or relative on WikiTree, the free, collaborative family tree.\n\nScan the code beside a name to meet the person behind the dish.',
 };
 
@@ -17,6 +18,17 @@ const HOW_TO = [
   'Scan the square code beside a name to open that person’s WikiTree profile. Everyone shared about here has died, apart from the members who sent the recipes. Private details appear only with permission, so some pages say little.',
   'The recipes are printed as their families share them and have not been kitchen-tested by WikiTree. Old recipes may leave out amounts, temperatures, or food safety steps that cooks expect today. Please check them with care.',
 ];
+
+/** The proofreaders to thank, one on each line, as they asked to be named. */
+export const thanksLines = (text) => String(text ?? '').split('\n').map((line) => line.trim()).filter(Boolean);
+
+/** Who checked a recipe but is not on that list, so nobody is forgotten. An ID counts however it was typed. */
+export function notThanked(rows, text) {
+  const plain = (id) => id.replace(/ /g, '_').toLowerCase();
+  const isId = (line, id) => ` ${plain(line).replace(/[^\p{L}\p{N}'’.-]/gu, ' ')} `.includes(` ${plain(id).replace(/_/g, ' ')} `);
+  const readers = new Map(rows.flatMap((r) => r.proofs ?? []).map((p) => [plain(p.by), p.by]));
+  return [...readers.values()].filter((id) => !thanksLines(text).some((line) => isId(line, id))).sort((a, b) => a.localeCompare(b, 'en'));
+}
 
 function rowList(rows) {
   const list = el('ul', 'rows');
@@ -80,6 +92,13 @@ export function renderPage(p, settings) {
     case 'index': {
       const section = textPage(p, 'index', p.continued ? `${p.title} (continued)` : p.title, []);
       section.querySelector('.page-body').append(rowList(p.rows));
+      return section;
+    }
+    case 'thanks': {
+      const section = textPage(p, 'thanks text', 'Thank You', ['These WikiTree members volunteered to proofread the recipes and stories in this book. Thank you for reading with such care.']);
+      const list = el('ul', 'thanks-list');
+      list.append(...thanksLines(s.thanks).map((name) => el('li', '', name)));
+      section.querySelector('.page-body').append(list);
       return section;
     }
     case 'join':

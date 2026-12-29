@@ -19,6 +19,7 @@ import { FLAGS } from '../app/js/flags.js';
 import { categorize } from '../app/js/categories.js';
 import { recipeBlocks, countUnits, tidyCut } from '../app/js/blocks.js';
 import { entries, filterEntries, sortEntries, nextSort, setSort, keptSort, checksFound, finalCheck, proofCheck, NOTHING_TO_CHECK } from '../app/js/queue.js';
+import { thanksLines, notThanked } from '../app/js/bookview.js';
 import { PEOPLE, view, answer } from '../tools/mock-wikitree.mjs';
 import { fictional } from '../tools/fictional.mjs';
 
@@ -697,4 +698,17 @@ test('approving a recipe settles the notes that are an editor\u2019s call, and o
   const shown = (status) => entries([{ id: '1', status, created: '2026-12-01T00:00:00Z', submission: sub }])[0].check;
   assert.deepEqual(shown('approved'), []);
   for (const status of ['new', 'needs changes']) assert.ok(shown(status).includes('Low-resolution photo'), status);
+});
+
+test('the thank-you page is there only with names, and nobody who proofread is forgotten', () => {
+  const subs = fictional(12).map((r) => r.submission);
+  const types = (options) => planBook(subs, new Map(), options).pages.map((p) => p.type);
+  assert.ok(!types().includes('thanks'));
+  const pages = types({ thanks: true });
+  assert.equal(pages[pages.indexOf('thanks') + 1], 'join');
+  assert.equal(pages.length % 2, 0);
+  assert.deepEqual(thanksLines(' Ann (Reader-1)\n\n Bo \n'), ['Ann (Reader-1)', 'Bo']);
+  const rows = [{ proofs: [{ by: 'Reader-1' }, { by: 'De_La_Cook-3' }] }, { proofs: [{ by: 'Reader-12' }, { by: 'Reader-1' }] }, {}];
+  assert.deepEqual(notThanked(rows, 'Ann (reader-1)\nJo, De La Cook-3'), ['Reader-12']);
+  assert.deepEqual(notThanked(rows, 'Ann (Reader-12)'), ['De_La_Cook-3', 'Reader-1']);
 });

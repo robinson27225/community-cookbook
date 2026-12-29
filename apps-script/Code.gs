@@ -30,7 +30,7 @@ var STATUSES = ['new', 'needs changes', 'approved', 'excluded'];
 var MAX_REQUEST = 14000000;
 var MAX_PHOTO_BYTES = 5000000;
 var PHOTO_PLACES = ['top-left', 'top-right', 'top', 'bottom-left', 'bottom-right', 'bottom'];
-var SCRIPT_VERSION = '0.8.0';
+var SCRIPT_VERSION = '0.8.1';
 // The WikiTree Team, as in the Marathon Kit and the What's Happening Kit.
 var EDITORS = ['Bech-2', 'Brown-8212', 'Casey-1', 'Fiscus-32', 'Harris-5439', 'Ko-31', 'Langholf-2', 'Nelson-3486', 'Robinson-27225', 'Trtnik-2', 'Weatherall-96', 'Whitten-1'];
 var WT_API = 'https://api.wikitree.com/api.php';
@@ -812,6 +812,7 @@ function saveSettings_(body) {
     publisher: text_(s.publisher, 120),
     welcome: text_(s.welcome, 3000),
     back: text_(s.back, 1500),
+    thanks: text_(s.thanks, 5000),
     format: text_(s.format, 40),
     price: Number(s.price) || 0,
   };

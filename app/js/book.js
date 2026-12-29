@@ -56,10 +56,11 @@ export function groupChapters(subs) {
 const ONE_EACH = { story: [undefined], recipe: [undefined] };
 
 /**
- * { pages: [{ type, number, side, ... }], chapters, total }. `shares` maps a recipe to the words for each of its
+ * { pages: [{ type, number, side, ... }], chapters, total }. `thanks` is true when there are proofreaders to
+ * thank. `shares` maps a recipe to the words for each of its
  * pages (shareRecipe in layout.js); a recipe without an entry takes two pages.
  */
-export function planBook(subs, shares = new Map()) {
+export function planBook(subs, shares = new Map(), { thanks = false } = {}) {
   const pages = [];
   const add = (type, data = {}) => {
     const number = pages.length + 1;
@@ -126,6 +127,7 @@ export function planBook(subs, shares = new Map()) {
   if (indexRows.length) rows.push({ group: true, label: 'Indexes', numbers: '' }, ...indexRows);
   for (const sub of subs) delete sub.__page;
 
+  if (thanks) add('thanks');
   add('join');
   while (pages.length < MIN_PAGES || pages.length % 2) add('notes');
 

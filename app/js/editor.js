@@ -8,7 +8,7 @@ import { PRINTABLE_TYPES } from './privacy.js';
 import { recipeFields, makePreview, debounce } from './recipeform.js';
 import { el, recipePages, shareRecipe, profileUrl } from './layout.js';
 import { planBook, MAX_PAGES_FOR_GUTTER } from './book.js';
-import { renderBook, setPrintSize, DEFAULT_SETTINGS } from './bookview.js';
+import { renderBook, setPrintSize, DEFAULT_SETTINGS, thanksLines, notThanked } from './bookview.js';
 import { coverSize, renderCover, printWidth } from './cover.js';
 import { FORMATS, printCost, minimumPrice, royalty } from './cost.js';
 import { permissionsCsv } from './report.js';
@@ -431,7 +431,7 @@ function draftMessage() {
 
 function readSettings() {
   const s = {};
-  for (const key of ['title', 'subtitle', 'publisher', 'welcome', 'back']) s[key] = $(`s-${key}`).value;
+  for (const key of ['title', 'subtitle', 'publisher', 'welcome', 'thanks', 'back']) s[key] = $(`s-${key}`).value;
   s.format = $('Format').value;
   s.price = Number($('Price').value) || 0;
   s.art = coverArt;
@@ -441,7 +441,7 @@ function readSettings() {
 function fillSettings(settings) {
   const s = { ...DEFAULT_SETTINGS, format: 'paperback-premium', price: 0, ...settings };
   if (s.title === 'The WikiTree Cookbook') s.title = DEFAULT_SETTINGS.title; // the book's earlier name
-  for (const key of ['title', 'subtitle', 'publisher', 'welcome', 'back']) $(`s-${key}`).value = s[key];
+  for (const key of ['title', 'subtitle', 'publisher', 'welcome', 'thanks', 'back']) $(`s-${key}`).value = s[key];
   $('Format').value = FORMATS[s.format] ? s.format : 'paperback-premium';
   $('Price').value = s.price || '';
 }
@@ -495,7 +495,7 @@ async function build() {
       shares.set(sub, await shareRecipe(stage, sub));
     }
     result.textContent = 'Laying out the book…';
-    const plan = planBook(subs, shares);
+    const plan = planBook(subs, shares, { thanks: thanksLines($('s-thanks').value).length > 0 });
     document.body.classList.remove('show-book', 'show-cover');
     const root = $('print-root');
     const { tooLong, lowPhotos } = await renderBook(stage, plan, readSettings());
@@ -516,6 +516,8 @@ async function build() {
     if (plan.total < f.min || plan.total > f.max) result.append(el('div', 'fit no', `${f.label} needs ${f.min} to ${f.max} pages. Choose another format or split the book.`));
     if (plan.total > MAX_PAGES_FOR_GUTTER) result.append(el('div', 'fit no', 'Over 700 pages the inside margin is too small for KDP. Split the book into volumes.'));
     if (!$('s-publisher').value.trim() || !$('s-welcome').value.trim()) result.append(el('div', 'fit warn', 'The publisher or welcome letter is still a placeholder.'));
+    const missed = notThanked(rows, $('s-thanks').value);
+    if (missed.length) result.append(el('div', 'fit warn', `Proofread a recipe, but not on the thank-you list: ${missed.join(', ')}.`));
     $('Outputs').hidden = false;
   } catch (error) {
     result.textContent = error.message;

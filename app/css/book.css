@@ -94,6 +94,8 @@
 .page .source { margin-top: 0.06in; font-size: 8pt; font-style: italic; color: #555; overflow-wrap: anywhere; }
 
 /* Front matter, chapter openers, contents, and indexes */
+.page .thanks-list { margin-top: 0.15in; font-size: 9pt; columns: 2; column-gap: 0.3in; list-style: none; }
+.page .thanks-list li { break-inside: avoid; margin-bottom: 0.05in; overflow-wrap: anywhere; }
 .page.title-page .page-body, .page.chapter-title .page-body { align-items: center; justify-content: center; text-align: center; }
 .page.title-page img { width: 2in; height: 2in; margin-bottom: 0.3in; }
 .page.title-page h1 { font-size: 30pt; line-height: 1.15; color: #25422d; }
