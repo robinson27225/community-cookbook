@@ -35,7 +35,7 @@ export function createServer({ today, onReport } = {}) {
             // A pretend login page: choose who to be.
             const link = (who, label) => {
               const back = new URL(params.returnURL);
-              back.searchParams.set('authcode', ['/editor.html', '/proofread.html'].includes(new URL(params.returnURL).pathname) ? `code-${who}~${Date.now()}` : who);
+              back.searchParams.set('authcode', ['/editor.html', '/proofread.html', '/preview.html'].includes(new URL(params.returnURL).pathname) ? `code-${who}~${Date.now()}` : who);
               return `<p><a href="${back.toString().replace(/"/g, '%22')}">${label}</a></p>`;
             };
             return send(res, 200, TYPES['.html'], `<!doctype html><title>Stand-in login</title><h1>Stand-in login</h1>${link('Demo-Member-1', 'Demo-Member-1 (on the Trusted Lists)')}${link('Demo-Visitor-2', 'Demo-Visitor-2 (not trusted)')}${link('Demo-Editor-3', 'Demo-Editor-3 (on the list of editors)')}${link('Demo-Proofreader-4', 'Demo-Proofreader-4 (on the list of proofreaders)')}${link('Demo-Proofreader-5', 'Demo-Proofreader-5 (on the list of proofreaders)')}`);

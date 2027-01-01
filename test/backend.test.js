@@ -17,7 +17,7 @@ const send = (backend, submission, more = {}) => backend.post({ action: 'submit'
 
 test('open and closed follow the dates, and the team code can test while closed', () => {
   const early = loadBackend({ today: '2026-12-01' });
-  assert.deepEqual(early.get(), { ok: true, open: false, changesOpen: false, early: true, opens: '2026-12-07', closes: '2027-01-10', changesClose: '2027-01-10', version: '0.8.3', received: 0 });
+  assert.deepEqual(early.get(), { ok: true, open: false, changesOpen: false, early: true, opens: '2026-12-07', closes: '2027-01-10', changesClose: '2027-01-10', version: '0.8.4', received: 0 });
   assert.equal(send(early, recipe()).code, 'closed');
   assert.equal(send(early, recipe(), { code: 'wrong' }).code, 'closed');
   assert.ok(send(early, recipe(), { code: CODE }).ok);
@@ -205,7 +205,7 @@ test('editors sign in with WikiTree, which says who they are', () => {
   const got = enter(backend, 'Robinson-27225');
   assert.equal(got.id, 'Robinson-27225');
   const asked = backend.state.asked.at(-1);
-  assert.deepEqual({ url: asked.url, action: asked.action, appId: asked.appId }, { url: 'https://api.wikitree.com/api.php', action: 'clientLogin', appId: 'WikiTreeCookbook' });
+  assert.deepEqual({ url: asked.url, action: asked.action, appId: asked.appId }, { url: 'https://api.wikitree.com/api.php', action: 'clientLogin', appId: 'wikitreecookbook' });
   const { session } = got;
   assert.equal(backend.post({ action: 'list', session }).rows.length, 1);
   assert.equal(backend.post({ action: 'save', session, id: first.id, version: 1, status: 'approved', notes: '' }).version, 2);

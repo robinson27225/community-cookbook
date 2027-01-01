@@ -49,7 +49,8 @@
 .page .country-flag { flex: 0 0 0.7in; margin: 0; text-align: center; }
 .page .country-flag img { display: block; width: 0.46in; height: 0.46in; margin: 0 auto 0.02in; }
 .page .country-flag figcaption { font-size: 6.5pt; line-height: 1.15; overflow-wrap: anywhere; }
-.page .qr { flex: 0 0 0.85in; text-align: center; }
+/* As wide as the WikiTree ID under the code, so a long one stays on one line. */
+.page .qr { flex: 0 0 auto; width: max-content; min-width: 0.85in; max-width: 1.3in; text-align: center; }
 .page .qr svg { display: block; width: 0.75in; height: 0.75in; margin: 0 auto; }
 .page .qr figcaption { font-size: 6.5pt; overflow-wrap: anywhere; }
 
@@ -107,6 +108,7 @@
 .page.text p { margin-bottom: 0.1in; }
 .page .rows { list-style: none; }
 .page .rows li { display: flex; align-items: baseline; gap: 0.08in; height: 0.205in; font-size: 9.5pt; white-space: nowrap; }
+.page.tight .rows li { height: 0.178in; font-size: 8.5pt; }
 .page .rows li.group { font-weight: 700; color: #25422d; }
 .page .rows .label { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .page .rows .tag { flex: 0 0 auto; margin-left: -0.04in; }

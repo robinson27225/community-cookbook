@@ -75,7 +75,7 @@ export function renderPage(p, settings) {
       return textPage(p, 'welcome text', 'Welcome', (s.welcome.trim() || '[Welcome letter goes here]').split(/\n+/));
     case 'howto': return textPage(p, 'howto text', 'How to Use This Book', HOW_TO);
     case 'contents': {
-      const section = textPage(p, 'contents', 'Contents', []);
+      const section = textPage(p, `contents${p.tight ? ' tight' : ''}`, 'Contents', []);
       section.querySelector('.page-body').append(rowList(p.rows));
       return section;
     }
@@ -90,7 +90,7 @@ export function renderPage(p, settings) {
       return section;
     }
     case 'index': {
-      const section = textPage(p, 'index', p.continued ? `${p.title} (continued)` : p.title, []);
+      const section = textPage(p, `index${p.tight ? ' tight' : ''}`, p.continued ? `${p.title} (continued)` : p.title, []);
       section.querySelector('.page-body').append(rowList(p.rows));
       return section;
     }
@@ -111,7 +111,7 @@ export function renderPage(p, settings) {
       const { section, body } = page(p.side, 'notes', p.number);
       const ruled = el('div', 'ruled');
       for (let i = 0; i < NOTE_LINES; i++) ruled.append(el('div'));
-      body.append(el('h2', '', 'Notes'), ruled);
+      body.append(el('h2', '', p.about ? `Notes: ${p.about}` : 'Notes'), ruled);
       return section;
     }
   }

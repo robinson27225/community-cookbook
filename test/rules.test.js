@@ -7,7 +7,7 @@ import { checkLogin, startLogin, cleanAddress, COOKIE_NAME } from '../app/js/log
 import { blankSubmission, problems, flags, creditName, lines, pastCap, progress, CONSENTS, TERMS_VERSION, RECIPE_CAP, startingCredit } from '../app/js/recipe.js';
 import { printCost, minimumPrice, royalty } from '../app/js/cost.js';
 import { coverSize, printWidth } from '../app/js/cover.js';
-import { planBook, placeKey, ancestorKey, CONTENTS_ROWS, INDEX_ROWS } from '../app/js/book.js';
+import { planBook, placeKey, ancestorKey, CONTENTS_ROWS, INDEX_ROWS, TIGHT_ROWS } from '../app/js/book.js';
 import { permissionsCsv, csvCell } from '../app/js/report.js';
 import { exactPageSize } from '../app/js/pdfsize.js';
 import { photosToSend, placeOf, sizeOf, withoutBullet, isHeading } from '../app/js/recipe.js';
@@ -207,7 +207,7 @@ test('login: the button posts to WikiTree with an appId and a return address', (
   startLogin({ doc, loc: { href: 'https://a.test/x?authcode=old' }, apiUrl: 'https://api.wikitree.com/api.php' });
   assert.ok(submitted);
   assert.equal(inputs.action, 'clientLogin');
-  assert.equal(inputs.appId, 'WikiTreeCookbook');
+  assert.equal(inputs.appId, 'wikitreecookbook');
   assert.equal(inputs.returnURL, 'https://a.test/x');
   let form;
   startLogin({ doc: { ...doc, createElement: (tag) => { const made = doc.createElement(tag); if (tag === 'form') form = made; return made; } }, loc: { href: 'https://a.test/x' }, newTab: 'a-new-tab' });
@@ -271,14 +271,39 @@ test('every recipe spreads over a left and right page, and listed page numbers a
     for (const p of plan.pages.filter((x) => x.type === 'chapter-title')) assert.equal(p.side, 'left');
     const pageOf = new Map(stories.map((s) => [s.number, s.sub]));
     const contents = plan.pages.filter((p) => p.type === 'contents').flatMap((p) => p.rows);
-    assert.ok(plan.pages.filter((p) => p.type === 'contents').every((p) => p.rows.length <= CONTENTS_ROWS));
+    assert.ok(plan.pages.filter((p) => p.type === 'contents').every((p) => p.rows.length <= (p.tight ? TIGHT_ROWS : CONTENTS_ROWS)));
     for (const sub of subs) assert.ok(contents.some((r) => r.label === sub.recipe.title && pageOf.get(Number(r.numbers))?.recipe.title === sub.recipe.title));
     const index = plan.pages.filter((p) => p.type === 'index');
-    assert.ok(index.every((p) => p.rows.length <= INDEX_ROWS));
+    assert.ok(index.every((p) => p.rows.length <= (p.tight ? TIGHT_ROWS : INDEX_ROWS)));
     const listed = index.filter((p) => p.title === 'Contributors').flatMap((p) => p.rows).flatMap((r) => r.numbers.split(', ').map(Number));
     assert.deepEqual(listed.sort((a, b) => a - b), [...pageOf.keys()], 'no page number is dropped');
     assert.ok(subs.every((s) => !('__page' in s)));
   }
+});
+
+test('each chapter ends with two facing notes pages, and a three-page recipe gets one of its own', () => {
+  const subs = fictional(12).map((r) => r.submission);
+  const long = subs[0];
+  long.recipe.title = 'Sambar (Lentil Stew)';
+  const { pages } = planBook(subs, new Map([[long, { story: ['a'], recipe: ['b', 'c'] }]]));
+  const after = pages.findLastIndex((p) => p.sub === long) + 1;
+  assert.deepEqual([pages[after].type, pages[after].side, pages[after].about], ['notes', 'right', 'Sambar']);
+  assert.equal(pages.filter((p) => p.about).length, 1, 'the other notes pages are plain');
+  for (const [i, p] of pages.entries()) {
+    if (p.type !== 'chapter-title') continue;
+    assert.deepEqual([p.side, pages[i + 1].type, pages[i + 1].side], ['left', 'chapter-list', 'right']);
+    let end = i + 2;
+    while (!['chapter-title', 'index'].includes(pages[end].type)) end += 1;
+    assert.deepEqual(pages.slice(end - 2, end).map((x) => [x.type, x.side]), [['notes', 'left'], ['notes', 'right']]);
+  }
+});
+
+test('a list that spills over by a few lines is pulled back with smaller type', () => {
+  const pagesFor = (count) => planBook(fictional(count).map((r) => r.submission)).pages.filter((p) => p.type === 'index' && p.title === 'Recipes A to Z').map((p) => [p.rows.length, p.tight]);
+  assert.deepEqual(pagesFor(34), [[34, false]]);
+  assert.deepEqual(pagesFor(36), [[36, true]]);
+  assert.deepEqual(pagesFor(39), [[39, true]]);
+  assert.deepEqual(pagesFor(40), [[34, false], [6, false]]);
 });
 
 test('the ancestors index shows each printable WikiTree ID, and keeps namesakes apart', () => {

@@ -11,6 +11,7 @@ The idea is Chris Whitten's (24 November 2026). Version 0.3.2 was uploaded on 30
 | Submit page | `app/index.html` | Members: look up a relative, type the recipe, watch the finished pages, send |
 | Editors' page | `app/editor.html` | The WikiTree Team and added editors, signed in with WikiTree: review, approve, build the book and cover |
 | Final check | `app/check.html` | Members, from the private link in our email: see their finished pages, and say if they are right |
+| Team preview | `app/preview.html` | The editors, signed in with WikiTree: look at the approved pages as they will print, with nothing to edit |
 | Proofreading | `app/proofread.html` | Volunteers on the sheet's Proofreaders tab, and the editors, signed in with WikiTree: read the approved recipes as they will print, and say what needs fixing |
 | Storage | `apps-script/Code.gs` | A Google Apps Script that keeps everything in the team Drive folder `community-cookbook` |
 
@@ -20,11 +21,11 @@ Setup and upload steps are in `~/code/docs/community-cookbook/deploy-steps.md`.
 
 The whole contents of `app/` go to `apps/robinson27225/community-cookbook/`:
 
-- `index.html`, `editor.html`, `check.html`, `proofread.html`, `terms.html`
+- `index.html`, `editor.html`, `preview.html`, `check.html`, `proofread.html`, `terms.html`
 - `css/app.css`, `css/book.css`
 - `img/`: `apple-touch-icon.png`, `icon-192.png`, `icon-32.png`, `wikitree-emblem.png` (the cover and the title page inside the book; `wikitree-logo.png` is now used only by the local test server)
 - `vendor/qrcode.js`
-- `js/`: `api.js`, `blocks.js`, `book.js`, `bookview.js`, `categories.js`, `check.js`, `config.js`, `cost.js`, `countries.js`, `flags.js`, `cover.js`, `crop.js`, `draft.js`, `editor.js`, `layout.js`, `login.js`, `people.js`, `pdfsize.js`, `photos.js`, `privacy.js`, `proofread.js`, `queue.js`, `recipe.js`, `recipeform.js`, `report.js`, `submit.js`, `wikitree.js`
+- `js/`: `api.js`, `blocks.js`, `book.js`, `bookview.js`, `categories.js`, `check.js`, `config.js`, `cost.js`, `countries.js`, `flags.js`, `cover.js`, `crop.js`, `draft.js`, `editor.js`, `layout.js`, `login.js`, `people.js`, `pdfsize.js`, `photos.js`, `preview.js`, `privacy.js`, `proofread.js`, `queue.js`, `recipe.js`, `recipeform.js`, `report.js`, `submit.js`, `wikitree.js`
 
 Nothing else is uploaded. `apps-script/Code.gs` is pasted into Google Apps Script instead.
 
@@ -105,7 +106,7 @@ Needs Node 22 or newer. No packages to install.
 - `npm run serve`: the app at http://localhost:8765/ with invented people and in-memory storage. On the editors' page, sign in as Demo-Editor-3 (the backup code is `test-editor-code`). On the proofreading page, sign in as Demo-Proofreader-4 or Demo-Proofreader-5. `MOCK_TODAY=2027-02-01 npm run serve` shows the closed state, and `MOCK_CLOSES=2026-12-30 MOCK_TODAY=2027-01-02 npm run serve` shows the week when only changes are open.
 - `npm test`
 - `npm run sample`: prints books of 50, 100, and 300 invented recipes to `samples/` and checks page count, page size, overflow, and fonts. Needs Chrome and an internet connection (for the Roboto font).
-- `node tools/check-final.mjs` and `node tools/check-proofread.mjs`: go through the final check and the proofreading in Chrome.
+- `node tools/check-final.mjs`, `node tools/check-proofread.mjs`, and `node tools/check-preview.mjs`: go through the final check, the proofreading, and the team preview in Chrome.
 - `node tools/check-editor-print.mjs`: prints the proof, interior, and cover from the editors' page.
 
 ## Testing on the live site

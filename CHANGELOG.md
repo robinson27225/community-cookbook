@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.4 (31 December 2026)
+
+App and storage script. Deploy `Code.gs` 0.8.4 before uploading the app.
+
+- A team preview page (`preview.html`): the WikiTree Team signs in and sees the approved pages as they will print, with a list to jump to a recipe. It can't change anything. The Book tab links to it.
+- Every chapter ends with two facing Notes pages. A recipe of three or five pages still gets one Notes page after it, now with the recipe's name, such as "Notes: Sambar".
+- Contents and index lists that spill onto a new page by only a few lines now use slightly smaller type to fit on the page before.
+- A long WikiTree ID under a QR code now stays on one line.
+- The app ID sent to the WikiTree API is now all lowercase: `wikitreecookbook`.
+
 ## 0.8.3 (29 December 2026)
 
 App and storage script. Deploy `Code.gs` 0.8.3 before uploading the app.

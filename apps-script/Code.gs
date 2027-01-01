@@ -30,11 +30,11 @@ var STATUSES = ['new', 'needs changes', 'approved', 'excluded'];
 var MAX_REQUEST = 14000000;
 var MAX_PHOTO_BYTES = 5000000;
 var PHOTO_PLACES = ['top-left', 'top-right', 'top', 'bottom-left', 'bottom-right', 'bottom'];
-var SCRIPT_VERSION = '0.8.3';
+var SCRIPT_VERSION = '0.8.4';
 // The WikiTree Team, as in the Marathon Kit and the What's Happening Kit.
 var EDITORS = ['Bech-2', 'Brown-8212', 'Casey-1', 'Fiscus-32', 'Harris-5439', 'Ko-31', 'Langholf-2', 'Nelson-3486', 'Robinson-27225', 'Trtnik-2', 'Weatherall-96', 'Whitten-1'];
 var WT_API = 'https://api.wikitree.com/api.php';
-var WT_APP = 'WikiTreeCookbook';
+var WT_APP = 'wikitreecookbook';
 var SIGNED_IN_SECONDS = 21600; // six hours from the last request, the longest Google keeps it
 var TERMS_VERSION = '2026-11-30.2'; // must match app/js/recipe.js; change both with app/terms.html
 // The most each part of a recipe may hold. Must match LIMITS in app/js/recipe.js (a test compares them).

@@ -8,6 +8,7 @@ import { lastWholeWord } from './people.js';
 export const MIN_PAGES = 24;
 export const CONTENTS_ROWS = 34;
 export const INDEX_ROWS = 34;
+export const TIGHT_ROWS = 39; // in slightly smaller type, used only when that saves a page
 export const NUMBERS_PER_ROW = 5;
 export const CHAPTER_ROWS = 32;
 export const MAX_PAGES_FOR_GUTTER = 700;
@@ -55,6 +56,12 @@ export function groupChapters(subs) {
 
 const ONE_EACH = { story: [undefined], recipe: [undefined] };
 
+/** How many lines of a list go on a page: a few left over are pulled in with smaller type, not given a page. */
+function rowsPerPage(count, usual) {
+  const tight = Math.ceil(count / TIGHT_ROWS) < Math.ceil(count / usual);
+  return { size: tight ? TIGHT_ROWS : usual, tight };
+}
+
 /**
  * { pages: [{ type, number, side, ... }], chapters, total }. `thanks` is true when there are proofreaders to
  * thank. `shares` maps a recipe to the words for each of its
@@ -68,7 +75,12 @@ export function planBook(subs, shares = new Map(), { thanks = false } = {}) {
     pages.push(p);
     return p;
   };
-  const startOnLeft = () => { if ((pages.length + 1) % 2) add('notes'); };
+  // A recipe with an odd number of pages gets a page for notes after it, with its name (without any English in brackets).
+  const startOnLeft = () => {
+    if ((pages.length + 1) % 2 === 0) return;
+    const title = pages.at(-1)?.sub?.recipe.title;
+    add('notes', title ? { about: title.replace(/\s*\([^()]*\)\s*$/, '') || title } : {});
+  };
 
   const chapters = groupChapters(subs);
   const used = INDEXES.filter((ix) => subs.some((s) => ix.key(s)));
@@ -78,7 +90,8 @@ export function planBook(subs, shares = new Map(), { thanks = false } = {}) {
   add('welcome');
   add('howto');
   const contentsRows = chapters.reduce((n, c) => n + 1 + c.entries.length, 0) + (used.length ? used.length + 1 : 0);
-  const contents = Array.from({ length: Math.max(1, Math.ceil(contentsRows / CONTENTS_ROWS)) }, () => add('contents'));
+  const contentsFit = rowsPerPage(contentsRows, CONTENTS_ROWS);
+  const contents = Array.from({ length: Math.max(1, Math.ceil(contentsRows / contentsFit.size)) }, () => add('contents', { tight: contentsFit.tight }));
 
   const rows = [];
   for (const chapter of chapters) {
@@ -95,6 +108,10 @@ export function planBook(subs, shares = new Map(), { thanks = false } = {}) {
       rows.push({ label: sub.recipe.title, numbers: String(story.number) });
       list.rows.push({ label: sub.recipe.title, numbers: String(story.number) });
     }
+    // The chapter ends with two facing pages for notes, so the next one opens on the left, facing its list of recipes.
+    startOnLeft();
+    add('notes');
+    add('notes');
     if (list.rows.length > CHAPTER_ROWS) {
       const left = list.rows.length - (CHAPTER_ROWS - 1);
       list.rows = [...list.rows.slice(0, CHAPTER_ROWS - 1), { label: `and ${left} more in the pages that follow`, numbers: '' }];
@@ -118,8 +135,9 @@ export function planBook(subs, shares = new Map(), { thanks = false } = {}) {
       .flatMap(({ label, tag, numbers }) => chunk(numbers.sort((a, b) => a - b), NUMBERS_PER_ROW)
         .map((some, i) => ({ label: i ? '' : label, tag: i ? '' : tag, numbers: some.join(', ') })));
     let first = null;
-    for (const part of chunk(sorted, INDEX_ROWS)) {
-      const p = add('index', { title: index.title, rows: part, continued: Boolean(first) });
+    const { size, tight } = rowsPerPage(sorted.length, INDEX_ROWS);
+    for (const part of chunk(sorted, size)) {
+      const p = add('index', { title: index.title, rows: part, tight, continued: Boolean(first) });
       first ??= p;
     }
     indexRows.push({ label: index.title, numbers: String(first.number) });
@@ -131,7 +149,7 @@ export function planBook(subs, shares = new Map(), { thanks = false } = {}) {
   add('join');
   while (pages.length < MIN_PAGES || pages.length % 2) add('notes');
 
-  chunk(rows, CONTENTS_ROWS).forEach((part, i) => { if (contents[i]) contents[i].rows = part; });
+  chunk(rows, contentsFit.size).forEach((part, i) => { if (contents[i]) contents[i].rows = part; });
   for (const p of contents) p.rows ??= [];
 
   return { pages, chapters: chapters.map((c) => ({ name: c.name, count: c.entries.length })), total: pages.length };

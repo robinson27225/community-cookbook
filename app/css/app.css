@@ -86,6 +86,12 @@ a:visited { color: #800080; }
 .cost-table td:first-child, .cost-table th:first-child { text-align: left; }
 #print-root, #proof-root, #cover-root { display: none; }
 body.show-book #print-root { display: flex; flex-wrap: wrap; gap: 0.2in; justify-content: center; padding: 0.2in; zoom: 0.55; }
+/* The team preview shows facing pages side by side, as in the open book. */
+body.team-preview.show-book #print-root { display: grid; grid-template-columns: max-content; gap: 0.2in 0; zoom: 0.6; }
+@media (min-width: 1050px) {
+  body.team-preview.show-book #print-root { grid-template-columns: max-content max-content; zoom: 0.8; }
+  body.team-preview #print-root .page:first-child { grid-column: 2; }
+}
 body.show-cover #cover-root { display: block; margin: 0 auto 1rem; zoom: 0.55; width: max-content; }
 #print-root .page { box-shadow: 0 1px 8px rgba(0, 0, 0, 0.25); }
 
