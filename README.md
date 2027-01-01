@@ -25,7 +25,7 @@ The whole contents of `app/` go to `apps/robinson27225/community-cookbook/`:
 - `css/app.css`, `css/book.css`
 - `img/`: `apple-touch-icon.png`, `icon-192.png`, `icon-32.png`, `wikitree-emblem.png` (the cover and the title page inside the book; `wikitree-logo.png` is now used only by the local test server)
 - `vendor/qrcode.js`
-- `js/`: `api.js`, `blocks.js`, `book.js`, `bookview.js`, `categories.js`, `check.js`, `config.js`, `cost.js`, `countries.js`, `flags.js`, `cover.js`, `crop.js`, `draft.js`, `editor.js`, `layout.js`, `login.js`, `people.js`, `pdfsize.js`, `photos.js`, `preview.js`, `privacy.js`, `proofread.js`, `queue.js`, `recipe.js`, `recipeform.js`, `report.js`, `submit.js`, `wikitree.js`
+- `js/`: `api.js`, `blocks.js`, `book.js`, `bookview.js`, `categories.js`, `check.js`, `checklist.js`, `config.js`, `cost.js`, `countries.js`, `flags.js`, `cover.js`, `crop.js`, `draft.js`, `editor.js`, `layout.js`, `login.js`, `people.js`, `pdfsize.js`, `photos.js`, `preview.js`, `privacy.js`, `proofread.js`, `queue.js`, `recipe.js`, `recipeform.js`, `report.js`, `submit.js`, `wikitree.js`
 
 Nothing else is uploaded. `apps-script/Code.gs` is pasted into Google Apps Script instead.
 
@@ -55,6 +55,7 @@ Nothing else is uploaded. `apps-script/Code.gs` is pasted into Google Apps Scrip
 - **Proofreaders** are the WikiTree IDs in the first column of the sheet's Proofreaders tab, one on each row. The tab is read on every request. They have their own kind of sign-in, which opens none of the editors' actions. They see approved recipes only, and only what is printed. The ID on a check is the one WikiTree confirmed.
 - **Proofreading checks** are lines in the Proofreading tab. The script finds a check by its `id`, so the lines can be sorted. The recipes must stay on the sheet's first tab.
 - **The final check links:** each link opens one recipe's pages without a sign-in, and can only send an answer. The key is worked out from the recipe's id and the `CHECK_SECRET` script property, which the script makes the first time an editor opens the list. It sits after the `#`, so it is not sent to the Apps server. Deleting `CHECK_SECRET` ends every link. An excluded recipe's link stops working.
+- **Questions for a contributor** are in the sheet's last column, `questions`, one on each line. Only the editors and the private link show them. Replies are kept with the final check answers.
 - Final check answers close on `CHECK_CLOSES` (midnight ET at the end of 18 January 2027). A script property with that name replaces the date; the wording in `app/check.html` must be changed with it.
 
 ## Page and length rules

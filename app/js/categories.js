@@ -12,6 +12,9 @@ export const CATEGORIES = [
   'Other',
 ];
 
+/** The chapters a checker can choose from, in one line. Their names have commas, so semicolons go between them. */
+export const chapterChoices = () => CATEGORIES.filter((c) => c !== 'Other').join('; ');
+
 const has = (text, words) => words.some((w) => new RegExp(`\\b${w}`, 'i').test(text));
 
 // Checked in this order, which makes the edge cases come out right: "coffee cake" is breakfast baking (so it

@@ -683,6 +683,12 @@ test('the editors’ list shows what each member said in the final check, and ne
     row('5', [fix(3), good(3)], 3), row('6', [fix(3), good(3)], 4), row('7', [fix(3)], 4),
   ];
   assert.deepEqual(rows.map(finalCheck), ['No answer', 'Looks good', 'Needs fixing', 'Looks good, edited since', 'Needs fixing', 'Needs fixing, edited since', 'Needs fixing, edited since']);
+  const asked = (questions, ...answers) => ({ ...row('8', answers, 3), questions });
+  const reply = (ok, text = '') => ({ ok, text, version: 3, replies: [{ q: 'How big?', a: '9 inches' }] });
+  assert.equal(finalCheck(asked('How big?', reply(true))), 'Answers to read');
+  assert.equal(finalCheck(asked('How big?', reply(false))), 'Answers to read');
+  assert.equal(finalCheck(asked('How big?', reply(false, 'And it is 3 cups.'))), 'Needs fixing');
+  assert.equal(finalCheck(asked('', reply(true))), 'Looks good');
   const list = entries(rows);
   assert.deepEqual(filterEntries(list, { final: 'Needs fixing' }).map((e) => e.row.id), ['3', '5', '6', '7']);
   assert.deepEqual(sortEntries(list, [{ key: 'final', down: true }]).map((e) => e.row.id), ['3', '5', '6', '7', '4', '2', '1']);

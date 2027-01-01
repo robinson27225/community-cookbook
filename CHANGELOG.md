@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.8.6 (1 January 2027)
+
+App and storage script. Deploy `Code.gs` 0.8.6 before uploading the app.
+
+- On the proofreading page, every line of "What to check" has a tick box and a place to ask the member a question. Azure Robinson asked for this.
+- Those questions go straight onto the member's final check, without the proofreader's name. Editors see them in "Questions for the contributor", where they can reword or remove them first.
+- The final check page has the same: a tick box on every line, and a place to write what to fix.
+- Ticks and questions are kept through a reload, like the notes. Ticking is for the proofreader's own use, and isn't saved.
+- An editor's save keeps a question that came in while the recipe was open.
+
+## 0.8.5 (1 January 2027)
+
+App and storage script. Deploy `Code.gs` 0.8.5 before uploading the app.
+
+- Editors can ask a contributor questions. They show on the final check page, each with a box for the answer, and "Looks good" waits until they are answered. "Ask the contributor" copies a proofreader's note into the questions.
+- The Final check column says "Answers to read" until an editor empties the questions. They are kept in a new last column of the sheet, `questions`.
+- The proofreading list links to the relative's WikiTree profile.
+- The final check and proofreading pages now ask if the recipe is in the right chapter. The list names the recipe's chapter and the ones to choose from. Azure Robinson asked for this.
+- On the editors' page, "Reload list" says when it finished and how many recipes are new or changed, and if the recipe you have open was changed.
+- The heading, the buttons, the counts, and the sort choices stay in view while you scroll the list. While you edit a recipe, the heading stays above the status and Save. On a phone they scroll away as before.
+
 ## 0.8.4 (31 December 2026)
 
 App and storage script. Deploy `Code.gs` 0.8.4 before uploading the app.

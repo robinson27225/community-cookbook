@@ -1,16 +1,19 @@
 // The proofreading page: volunteers read the approved recipes as they will print, and say what needs fixing.
 import { VERSION } from './config.js';
 import { Backend } from './api.js';
-import { creditName } from './recipe.js';
+import { chapterOf, creditName } from './recipe.js';
+import { chapterChoices } from './categories.js';
 import { makePreview } from './recipeform.js';
 import { startLogin, cleanAddress } from './login.js';
-import { el } from './layout.js';
+import { el, profileUrl } from './layout.js';
+import { makeChecklist, written } from './checklist.js';
 
 const $ = (id) => document.getElementById(id);
 const backend = new Backend();
 const preview = makePreview($('Pages'), el('div')); // the notes about fit and photo size are for the editors
 const KEY = 'cookbook-proofreader'; // the sign-in, kept in this tab through a reload
 const OPEN = 'cookbook-proof-open'; // the recipe to come back to after signing in again
+const MAX_ASK = 300; // one question for the member. Must match MAX_ASK in apps-script/Code.gs
 const draftKey = (id) => `cookbook-proof-notes-${member}-${id}`; // each person's own, on a shared computer
 
 let session = '';
@@ -94,6 +97,22 @@ function drawList() {
       : `You have checked all ${recipes.length} recipes. Thank you!`;
 }
 
+const checklist = makeChecklist($('Checklist'), { hint: 'Question for the member (optional)', name: 'Ask', max: MAX_ASK });
+
+function keepDraft() {
+  if (!open) return;
+  const draft = { notes: $('Notes').value, ticks: checklist.map((c) => c.tick.checked), asks: checklist.map((c) => c.box.value) };
+  keep(draftKey(open.id), draft.notes || draft.ticks.some(Boolean) || draft.asks.some(Boolean) ? JSON.stringify(draft) : '');
+}
+
+function fillDraft(text) {
+  let draft = {};
+  try { draft = JSON.parse(text || '{}'); } catch { draft = { notes: text }; } // notes kept before 0.8.6
+  if (!draft || typeof draft !== 'object') draft = { notes: text };
+  $('Notes').value = draft.notes ?? '';
+  checklist.forEach((c, i) => { c.tick.checked = Boolean(draft.ticks?.[i]); c.box.value = draft.asks?.[i] ?? ''; });
+}
+
 /** True once the list is on the page. A recipe that is open stays open until then. */
 async function openList() {
   turn += 1;
@@ -128,6 +147,7 @@ function showChecks(checks) {
     const item = el('div', `banner proof ${c.ok ? 'green' : 'gold'}`);
     item.append(el('strong', '', `${c.by}, ${day(c.at)}: ${c.ok ? 'looks good' : 'needs fixing'}${c.version < open.version ? ' (edited since)' : ''}`));
     if (c.text) item.append(el('div', 'sent-text', c.text));
+    if (c.questions) item.append(el('div', 'sent-text', `For the member:\n${c.questions}`));
     return item;
   }));
 }
@@ -143,7 +163,12 @@ async function openRecipe(id) {
     open = { id, version: got.version, proofId: crypto.randomUUID() };
     keep(OPEN, id);
     $('Title').textContent = `“${got.submission.recipe.title}”, from ${creditName(got.submission.contributor)}`;
-    $('Notes').value = kept(draftKey(id));
+    $('Chapter').textContent = `The recipe is in the right chapter. This one is in “${chapterOf(got.submission)}”. The chapters are: ${chapterChoices()}.`;
+    const relative = got.submission.ancestor;
+    $('Profile-box').hidden = !relative.wtId;
+    $('Profile').textContent = `Open the profile of ${relative.name || relative.wtId} (new tab)`;
+    if (relative.wtId) $('Profile').href = profileUrl(relative.wtId); else $('Profile').removeAttribute('href');
+    fillDraft(kept(draftKey(id)));
     $('Problem').textContent = '';
     $('Sent').hidden = true;
     $('Check-form').hidden = true; // until the pages are there to read
@@ -169,24 +194,25 @@ async function send(good) {
   const { id, version, proofId } = open;
   const text = $('Notes').value.trim();
   $('Problem').textContent = '';
-  if (!good && !text) {
-    $('Problem').textContent = 'Say in the notes what needs fixing.';
+  const asks = written(checklist);
+  if (!good && !text && !asks.length) {
+    $('Problem').textContent = 'Say in the notes what needs fixing, or ask the member a question.';
     $('Notes').focus();
     return;
   }
-  const parts = $('Check-form').querySelectorAll('button, textarea');
+  const parts = $('Check-form').querySelectorAll('button, textarea, input');
   for (const part of parts) part.disabled = true;
   $('Back').disabled = true;
   sending = true;
   try {
-    const got = await call('proofSend', { id, version, proofId, good, text });
+    const got = await call('proofSend', { id, version, proofId, good, text, questions: asks });
     keep(draftKey(id), '');
-    $('Notes').value = '';
+    fillDraft('');
     const r = recipes.find((x) => x.id === id);
     if (r) Object.assign(r, { people: new Set(got.checks.map((c) => c.by.toLowerCase())).size, version: got.version, mine: { ok: good, version } });
     showChecks(got.checks);
     $('Check-form').hidden = true;
-    $('Sent-text').textContent = `Thank you! Your check is saved: ${good ? 'looks good' : 'needs fixing'}${text && good ? ', with your notes' : ''}.${got.edited ? ' An editor changed this recipe while you were reading, so please open it once more.' : ''}`;
+    $('Sent-text').textContent = `Thank you! Your check is saved: ${good ? 'looks good' : 'needs fixing'}${text && good ? ', with your notes' : ''}.${asks.length ? ` Your ${asks.length === 1 ? 'question is' : 'questions are'} on the member’s list.` : ''}${got.edited ? ' An editor changed this recipe while you were reading, so please open it once more.' : ''}`;
     $('Next').textContent = todo().some((x) => x.id !== id) ? 'Next recipe' : 'Back to the list';
     $('Sent').hidden = false;
     $('Next').focus();
@@ -247,7 +273,7 @@ $('Sign-out').addEventListener('click', async () => {
 $('Back').addEventListener('click', openList);
 $('Retry').addEventListener('click', openFirst);
 $('Next').addEventListener('click', next);
-$('Notes').addEventListener('input', () => { if (open) keep(draftKey(open.id), $('Notes').value); });
+$('Check-form').addEventListener('input', keepDraft);
 $('Check-form').addEventListener('submit', (e) => e.preventDefault());
 $('Good').addEventListener('click', () => send(true));
 $('Fix').addEventListener('click', () => send(false));

@@ -17,7 +17,7 @@ const send = (backend, submission, more = {}) => backend.post({ action: 'submit'
 
 test('open and closed follow the dates, and the team code can test while closed', () => {
   const early = loadBackend({ today: '2026-12-01' });
-  assert.deepEqual(early.get(), { ok: true, open: false, changesOpen: false, early: true, opens: '2026-12-07', closes: '2027-01-10', changesClose: '2027-01-10', version: '0.8.4', received: 0 });
+  assert.deepEqual(early.get(), { ok: true, open: false, changesOpen: false, early: true, opens: '2026-12-07', closes: '2027-01-10', changesClose: '2027-01-10', version: '0.8.6', received: 0 });
   assert.equal(send(early, recipe()).code, 'closed');
   assert.equal(send(early, recipe(), { code: 'wrong' }).code, 'closed');
   assert.ok(send(early, recipe(), { code: CODE }).ok);
@@ -443,6 +443,62 @@ test('the final check: a private link shows the pages and takes an answer, witho
   assert.equal(backend.post({ action: 'check', id: other.id, key: keys[other.id] }).code, 'bad-link', 'every link ends with the secret');
 });
 
+test('questions for the member go out on the final check, and the replies come back with them', () => {
+  const backend = loadBackend();
+  const sent = send(backend, recipe());
+  const rows = [...backend.sheets.values()][0];
+  for (const line of rows) line.length = 14; // as 0.8.4 left it
+  const row = () => backend.post({ action: 'list', code: CODE }).rows[0];
+  assert.equal(row().questions, '');
+  const link = { id: sent.id, key: row().checkKey };
+  const save = (more) => backend.post({ action: 'save', code: CODE, id: sent.id, version: row().version, status: 'approved', notes: 'private', ...more });
+  assert.ok(save({ questions: 'How big is the can?\n\n  =Who baked it?  ' }).ok);
+  assert.equal(rows[0][14], 'questions');
+  assert.equal(row().submission.contentVersion, 1, 'a question is not a change to the recipe');
+  assert.deepEqual(backend.post({ action: 'check', ...link }).questions, [{ text: 'How big is the can?', reply: '' }, { text: '=Who baked it?', reply: '' }]);
+  assert.equal(finalCheck(row()), 'No answer');
+
+  const version = row().version;
+  const answer = (more) => backend.post({ action: 'answerCheck', ...link, version, ...more });
+  assert.equal(answer({ good: true, replies: [{ q: 'Something else?', a: 'yes' }] }).code, 'invalid');
+  assert.equal(answer({ good: true, replies: [{ q: 'How big is the can?', a: 'x'.repeat(2001) }] }).code, 'too-long');
+  assert.ok(answer({ good: false, text: '', replies: [{ q: 'How big is the can?', a: '12 ounces' }] }).ok, 'a reply alone is enough');
+  assert.ok(answer({ good: true, replies: [{ q: '=Who baked it?', a: 'Gran' }] }).ok);
+  assert.deepEqual(backend.post({ action: 'check', ...link }).questions.map((q) => q.reply), ['12 ounces', 'Gran']);
+  assert.ok(save({}).ok);
+  assert.equal(row().questions, 'How big is the can?\n=Who baked it?', 'an older page leaves the questions alone');
+  assert.ok(save({ questions: '' }).ok);
+  assert.deepEqual(backend.post({ action: 'check', ...link }).questions, []);
+  assert.equal(row().answers[0].replies[0].a, '12 ounces', 'the replies are kept');
+  assert.equal(save({ questions: 'x'.repeat(3001) }).code, 'too-long');
+});
+
+test('a proofreader’s questions go on the member’s list, and an editor’s save never loses them', () => {
+  const backend = loadBackend({ proofreaders: ['Demo-Proofreader-4'] });
+  const sent = send(backend, recipe());
+  const row = () => backend.post({ action: 'list', code: CODE }).rows[0];
+  const save = (more) => backend.post({ action: 'save', code: CODE, id: sent.id, version: row().version, status: 'approved', notes: '', ...more });
+  assert.ok(save({ questions: 'Mine?' }).ok);
+  const session = backend.post({ action: 'login', authcode: 'code-Demo-Proofreader-4~1', role: 'proofreader' }).session;
+  assert.ok(session);
+  const before = row();
+  const check = (more) => backend.post({ action: 'proofSend', session, id: sent.id, version: 1, good: true, text: '', ...more });
+  assert.equal(check({ questions: ['x'.repeat(341)] }).code, 'too-long');
+  const sentCheck = check({ good: false, questions: ['Photos: who is\n this?', 'Mine?', ' '] });
+  assert.ok(sentCheck.ok, sentCheck.error);
+  assert.equal(row().questions, 'Mine?\nPhotos: who is this?');
+  assert.equal(row().version, before.version, 'a save that is under way still works');
+  assert.equal(row().proofs[0].questions, 'Photos: who is this?\nMine?');
+  // The editor's page was opened before the question came in.
+  const saved = save({ questions: 'Mine, reworded?', questionsSeen: 'Mine?' });
+  assert.equal(saved.questions, 'Mine, reworded?\nPhotos: who is this?');
+  assert.equal(save({ questions: '', questionsSeen: saved.questions }).questions, '');
+  assert.ok(backend.post({ action: 'proofDone', code: CODE, proofId: row().proofs[0].id, done: true }).done);
+  assert.equal(row().proofs[0].questions, 'Photos: who is this?\nMine?');
+  assert.ok(save({ questions: 'y'.repeat(2990), questionsSeen: '' }).ok);
+  assert.equal(check({ questions: ['Amounts: how much?'] }).code, 'full');
+});
+
 test('a sheet from before the final check keeps working', () => {
   const backend = loadBackend();
   const sent = send(backend, recipe());
@@ -554,7 +610,7 @@ test('several people check a recipe, each with fresh eyes, and nothing about the
   assert.equal(check(two, twice).checks.length, 2);
   assert.equal(check(two, twice).checks.length, 2, 'kept once');
   assert.deepEqual([...backend.sheets.get(backend.props.get('SHEET_ID'))[1]], before, 'the recipe’s own row is untouched');
-  assert.deepEqual([...backend.tab('Proofreading')[0]], ['id', 'at', 'recipeId', 'title', 'version', 'proofreader', 'vote', 'notes', 'done']);
+  assert.deepEqual([...backend.tab('Proofreading')[0]], ['id', 'at', 'recipeId', 'title', 'version', 'proofreader', 'vote', 'notes', 'done', 'questions']);
 
   const [{ proofs }] = list();
   assert.deepEqual(proofs.map((p) => [p.by, p.ok, p.version, p.done]), [['Reader-1', false, 1, ''], ['Reader-2', true, 1, '']]);

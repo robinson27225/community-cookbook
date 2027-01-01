@@ -6,7 +6,7 @@ export const STATUSES = ['new', 'needs changes', 'approved', 'excluded'];
 export const NOTHING_TO_CHECK = 'Nothing to check';
 export const COLUMNS = ['recipe', 'contributor', 'relative', 'chapter', 'status', 'updated', 'check', 'proof', 'final'];
 export const PROOF = ['Not checked', '1 check', '2 or more checks', 'Notes to read', 'Needs fixing'];
-export const FINAL = ['No answer', 'Looks good', 'Looks good, edited since', 'Needs fixing, edited since', 'Needs fixing'];
+export const FINAL = ['No answer', 'Looks good', 'Looks good, edited since', 'Answers to read', 'Needs fixing, edited since', 'Needs fixing'];
 
 /** Upper and lower case, accents, and the shape of an apostrophe don't matter when searching. */
 const plain = (text) => String(text ?? '').normalize('NFD').replace(/\p{M}/gu, '').replace(/[‘’]/g, "'").toLowerCase();
@@ -19,8 +19,11 @@ export function finalCheck(row) {
   const answers = row.answers ?? [];
   const last = answers.at(-1);
   if (!last) return 'No answer';
+  const asked = String(row.questions ?? '').split('\n').map((q) => q.trim()).filter(Boolean);
   const changed = Number(row.submission.contentVersion ?? row.submission.editedVersion) || 0;
-  if (answers.some((a) => !a.ok && a.version >= changed)) return 'Needs fixing';
+  if (answers.some((a) => !a.ok && (a.text || !a.replies) && a.version >= changed)) return 'Needs fixing';
+  // Replies wait until an editor empties the questions.
+  if (answers.some((a) => a.replies?.some((r) => asked.includes(r.q)))) return 'Answers to read';
   if (last.ok && last.version >= changed) return 'Looks good';
   // Changed since the last answer: was anything still being asked for?
   return !last.ok || answers.some((a) => !a.ok && a.version >= last.version) ? 'Needs fixing, edited since' : 'Looks good, edited since';
@@ -30,7 +33,7 @@ export function finalCheck(row) {
 export function proofCheck(row) {
   const proofs = row.proofs ?? [];
   const people = new Set(proofs.map((p) => p.by.toLowerCase())).size;
-  const waiting = proofs.filter((p) => p.text && !p.done);
+  const waiting = proofs.filter((p) => (p.text || p.questions) && !p.done);
   const group = waiting.some((p) => !p.ok) ? 'Needs fixing' : waiting.length ? 'Notes to read' : PROOF[Math.min(people, 2)];
   const count = `${people} ${people === 1 ? 'check' : 'checks'}`;
   const changed = Number(row.submission.contentVersion ?? row.submission.editedVersion) || 0;

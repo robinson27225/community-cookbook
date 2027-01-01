@@ -44,6 +44,9 @@ a:visited { color: #800080; }
 .page-frame > .page { transform-origin: top left; }
 .answer, .sent-text { white-space: pre-line; overflow-wrap: anywhere; }
 /* Proofreading. */
+.checklist { list-style: none; margin: 0 0 1rem; padding: 0; }
+.checklist li { padding: 0.6rem 0; border-top: 1px solid #dedecb; }
+.checklist .ask { margin: 0.4rem 0 0 2.25em; width: calc(100% - 2.25em); }
 .proofs h3 { font-size: 1rem; color: var(--wt-dark); }
 .banner.proof { margin-bottom: 0.5rem; font-size: 0.9rem; }
 .proof-list { list-style: none; margin: 0; padding: 0; }
@@ -73,13 +76,23 @@ a:visited { color: #800080; }
 .sort-level[hidden] { display: none; }
 .sort-level label { white-space: nowrap; }
 .sort-level .form-select { width: auto; }
+/* The editors' page: the heading and the list's controls stay in view. editor.js measures both. Not on a phone, where they would fill the screen. */
+.list-bar { margin: 0 -0.75rem 0.5rem; padding: 0.5rem 0.75rem; background: #f0f0eb; }
+@media (min-width: 768px) and (min-height: 500px) {
+  .editor-page .app-header { position: sticky; top: 0; z-index: 7; }
+  .editor-page .list-bar { position: sticky; top: var(--heading, 0px); z-index: 6; }
+  .editor-page .edit-bar { top: var(--heading, 0px); }
+  .editor-page #Detail, .editor-page #Book { scroll-margin-top: var(--heading, 0px); }
+  .editor-page .queue tbody button { scroll-margin-top: calc(var(--heading, 0px) + var(--controls, 0px) + 0.5rem); }
+}
+@media (min-width: 992px) and (min-height: 500px) { .editor-page .preview-column { top: calc(var(--heading, 0px) + 0.5rem); max-height: calc(100vh - var(--heading, 0px) - 1rem); } }
 /* The status and Save stay in view while a recipe is edited. */
 .edit-bar { position: sticky; top: 0; z-index: 5; margin: -1rem -1rem 0.75rem; padding: 0.6rem 1rem; background: #fff; border-bottom: 2px solid var(--wt-green); border-radius: 8px 8px 0 0; }
 .edit-bar h2 { margin-bottom: 0.4rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .edit-bar .form-select { width: auto; min-width: 0; }
 #Save-result { overflow-wrap: anywhere; }
 #Save-result:not(:empty) { margin-top: 0.4rem; }
-#Edit :is(input, select, textarea, button) { scroll-margin: 8rem 0 1rem; }
+#Edit :is(input, select, textarea, button) { scroll-margin: calc(8rem + var(--heading, 0px)) 0 1rem; }
 .to-top { position: fixed; right: 1rem; bottom: 1rem; z-index: 10; box-shadow: 0 1px 8px rgba(0, 0, 0, 0.35); }
 .flag { display: inline-block; margin: 0 0.2rem 0.2rem 0; padding: 0 0.45rem; border-radius: 999px; background: #ffee99; font-size: 0.75rem; }
 .cost-table td, .cost-table th { text-align: right; }

@@ -17,7 +17,7 @@
   <link rel="stylesheet" href="css/app.css">
   <link rel="stylesheet" href="css/book.css">
 </head>
-<body>
+<body class="editor-page">
   <header class="app-header">
     <img src="img/icon-192.png" alt="WikiTree Community Cookbook">
     <h1>Cookbook Editors</h1>
@@ -52,13 +52,17 @@
     </section>
 
     <section id="Recipes" hidden>
+      <div id="List-part">
+      <div class="list-bar" id="List-bar">
       <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
         <button type="button" class="btn btn-secondary btn-sm" id="Reload">Reload list</button>
         <button type="button" class="btn btn-secondary btn-sm" id="Clear" hidden>Clear sort and filters</button>
         <button type="button" class="btn btn-secondary btn-sm" id="Links" title="A file with each member’s private link to their finished pages">Download final check links</button>
         <span id="Counts" class="small" role="status"></span>
+        <span id="Reloaded" class="small fw-bold" role="status"></span>
       </div>
-      <div class="sorts mb-2" id="Sorts" role="group" aria-label="Sort the list"></div>
+      <div class="sorts" id="Sorts" role="group" aria-label="Sort the list"></div>
+      </div>
       <div class="banner red" id="Damaged" role="status" hidden></div>
       <div class="panel table-responsive">
         <table class="table table-hover queue mb-0">
@@ -89,6 +93,7 @@
           <tbody id="Queue"></tbody>
         </table>
       </div>
+      </div>
 
       <div class="row" id="Detail" hidden>
         <form class="col-lg-6" id="Edit">
@@ -115,6 +120,11 @@
               <a class="ms-2" id="Profile-link" target="_blank" rel="noopener">Open their profile</a>
             </div>
             <div class="mb-3"><label class="form-label" for="Notes">Notes for editors (not printed)</label><textarea class="form-control" id="Notes" rows="2" maxlength="2000"></textarea></div>
+            <div class="mb-3">
+              <label class="form-label" for="Questions">Questions for the contributor, one on each line</label>
+              <textarea class="form-control" id="Questions" rows="2" maxlength="3000" aria-describedby="Questions-help"></textarea>
+              <div class="form-text" id="Questions-help">They show on the contributor’s final check page, not in the book. Empty this box once you have dealt with the answers.</div>
+            </div>
             <div class="banner" id="Answer" hidden></div>
             <section class="proofs" id="Proofs" aria-label="Proofreading" hidden></section>
             <p class="small">Before approving, check that the recipe, story, source note, captions, photo credits, and photos name or show no living person except the contributor.</p>

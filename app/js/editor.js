@@ -36,7 +36,7 @@ let unsavedBook = false; // the book details were typed in and not saved
 let openTurn = 0;
 
 /** Anything on the form that a save would keep. */
-const pending = () => Boolean(open) && (unsaved || $('Status-pick').value !== open.status || $('Notes').value !== open.notes);
+const pending = () => Boolean(open) && (unsaved || $('Status-pick').value !== open.status || $('Notes').value !== open.notes || $('Questions').value !== open.questions);
 
 const preview = makePreview($('Edit-preview'), $('Edit-fit'));
 const redraw = debounce(() => open && preview(open.sub), 250);
@@ -209,6 +209,46 @@ async function loadList() {
   $('Damaged').textContent = damaged.length ? `Not shown, because their row in the sheet is damaged: ${damaged.map((d) => `row ${d.line} (${d.title || 'no title'}, ${d.contributorId || 'no ID'})`).join('; ')}. The numbered files in Drive are safe.` : '';
 }
 
+/** What an editor would notice about a recipe, to say what a reload brought in. */
+const mark = (r) => JSON.stringify([r.version, r.status, r.questions, r.answers, r.proofs]);
+
+/** Reload the list, and say on the page that it happened and what is different. */
+async function reloadList() {
+  const before = new Map(rows.map((r) => [r.id, mark(r)]));
+  const button = $('Reload');
+  button.disabled = true;
+  button.textContent = 'Reloading…';
+  $('Reloaded').textContent = '';
+  try {
+    await loadList();
+    say('');
+    const added = rows.filter((r) => !before.has(r.id)).length;
+    const changes = rows.filter((r) => before.has(r.id) && before.get(r.id) !== mark(r)).length;
+    const count = (n, word) => `${n} ${word} ${n === 1 ? 'recipe' : 'recipes'}`;
+    const news = [...(added ? [count(added, 'new')] : []), ...(changes ? [count(changes, 'changed')] : [])].join(' and ') || 'nothing new';
+    const now = open && rows.find((r) => r.id === open.id);
+    const old = now && Number(now.version) > Number(open.version);
+    $('Reloaded').textContent = `Reloaded at ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}: ${news}.${old ? ' The recipe you have open was changed. Close it and open it again before you edit.' : ''}`;
+  } catch (error) {
+    $('Reloaded').textContent = `The list did not reload. ${error.message}`;
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Reload list';
+  }
+}
+
+/** Keep the heights of the heading and the list's controls, so that what stays in view stacks without overlapping. */
+function measureBars() {
+  const set = () => {
+    document.body.style.setProperty('--heading', `${document.querySelector('.app-header').offsetHeight}px`);
+    document.body.style.setProperty('--controls', `${$('List-bar').offsetHeight}px`);
+  };
+  const watch = new ResizeObserver(set);
+  watch.observe(document.querySelector('.app-header'));
+  watch.observe($('List-bar'));
+  set();
+}
+
 // ---- the final check ----
 
 /** A member's private link. The key comes after the #, which browsers never send to a server. */
@@ -246,7 +286,7 @@ function showAnswer(row) {
   if (!answers.length) return;
   const now = finalCheck(row);
   $('Answer').className = `banner answer ${now === 'Looks good' ? 'green' : 'gold'}`;
-  $('Answer').textContent = [`Final check: ${now.toLowerCase()}.`, ...answers.map((a) => `${shortDate(a.at)}: ${a.ok ? 'Looks good.' : a.text}`)].join('\n');
+  $('Answer').textContent = [`Final check: ${now.toLowerCase()}.`, ...answers.map((a) => `${shortDate(a.at)}: ${[a.ok ? 'Looks good.' : a.text, ...(a.replies ?? []).map((r) => `${r.q} → ${r.a}`)].filter(Boolean).join('\n')}`)].join('\n');
 }
 
 // ---- proofreading ----
@@ -260,11 +300,12 @@ function showProofs(row) {
   const changed = Number(row.submission.contentVersion ?? row.submission.editedVersion) || 0;
   box.replaceChildren(el('h3', '', `Proofreading: ${proofCheck(row).text}`));
   for (const p of proofs) {
-    const waiting = p.text && !p.done;
+    const waiting = (p.text || p.questions) && !p.done;
     const item = el('div', `banner proof ${!waiting ? 'green' : p.ok ? 'gold' : 'red'}`);
     item.append(el('strong', '', `${p.by}, ${shortDate(p.at)}: ${p.ok ? 'looks good' : 'needs fixing'}${p.version < changed ? ' (the recipe was edited since)' : ''}`));
-    if (p.text) {
-      item.append(el('div', 'sent-text', p.text));
+    if (p.text || p.questions) {
+      if (p.text) item.append(el('div', 'sent-text', p.text));
+      if (p.questions) item.append(el('div', 'sent-text', `On the contributor’s list:\n${p.questions}`));
       const button = el('button', 'btn btn-secondary btn-sm mt-1', p.done ? 'Not done after all' : 'Mark as done');
       button.type = 'button';
       button.addEventListener('click', async () => {
@@ -278,7 +319,21 @@ function showProofs(row) {
           if (open?.id === row.id) $('Save-result').textContent = error.message;
         }
       });
+      const ask = el('button', 'btn btn-secondary btn-sm mt-1 ms-2', 'Ask the contributor');
+      ask.type = 'button';
+      ask.title = 'Copies this note into the questions, for you to edit';
+      ask.addEventListener('click', () => {
+        const asking = $('Questions');
+        const text = p.text.replace(/\s*\n\s*/g, ' ');
+        const added = [asking.value.trim(), text].filter(Boolean).join('\n');
+        if (added.length > asking.maxLength) { $('Save-result').textContent = 'The questions box is full.'; return; }
+        asking.value = added;
+        $('Save-result').textContent = 'The note is in the questions. Word it for the contributor, then save.';
+        asking.scrollIntoView({ block: 'center' });
+        asking.focus({ preventScroll: true });
+      });
       item.append(button);
+      if (p.text) item.append(ask);
     }
     box.append(item);
   }
@@ -340,12 +395,14 @@ async function openRow(row) {
     const { id, version, status, notes } = row;
     const sub = await withPhotos(row.submission);
     if (turn !== openTurn) return; // another recipe was chosen while this one was loading
-    open = { id, version, status, notes, sub };
+    const questions = row.questions ?? '';
+    open = { id, version, status, notes, questions, sub };
     unsaved = false;
     $('Detail').hidden = false;
     $('Edit-title').textContent = sub.recipe.title;
     $('Status-pick').value = status;
     $('Notes').value = notes;
+    $('Questions').value = questions;
     showAnswer(row);
     showProofs(row);
     $('Draft-box').hidden = true;
@@ -373,6 +430,7 @@ async function save(event) {
   const mine = open; // the recipe being saved, whatever happens on the page meanwhile
   const status = $('Status-pick').value;
   const notes = $('Notes').value;
+  const questions = $('Questions').value;
   const content = unsaved ? { ...mine.sub, photos: photosToSend(mine.sub.photos) } : undefined;
   const result = $('Save-result');
   result.textContent = 'Saving…';
@@ -380,10 +438,12 @@ async function save(event) {
   $('Edit').inert = true;
   openTurn += 1; // a recipe still loading must not take this one's place
   try {
-    const answer = await call('save', { id: mine.id, version: mine.version, status, notes, submission: content });
+    const answer = await call('save', { id: mine.id, version: mine.version, status, notes, questions, questionsSeen: mine.questions, submission: content });
+    const now = answer.questions ?? questions; // with any a proofreader asked meanwhile
+    $('Questions').value = now;
     const row = rows.find((r) => r.id === mine.id);
-    if (row) Object.assign(row, { updated: new Date().toISOString(), status, notes, version: answer.version, checkKey: answer.checkKey, submission: answer.submission });
-    Object.assign(mine, { status, notes, version: answer.version });
+    if (row) Object.assign(row, { updated: new Date().toISOString(), status, notes, questions: now, version: answer.version, checkKey: answer.checkKey, submission: answer.submission });
+    Object.assign(mine, { status, notes, questions: now, version: answer.version });
     unsaved = false;
     if (row) { showAnswer(row); showProofs(row); }
     drawQueue();
@@ -712,7 +772,8 @@ function start() {
   $('Code-form').addEventListener('submit', useCode);
   $('Sign-out').addEventListener('click', signOut);
   $('Tabs').addEventListener('click', (e) => { if (e.target.dataset.tab) showTab(e.target.dataset.tab); });
-  $('Reload').addEventListener('click', () => loadList().then(() => say('')).catch((e) => say(e.message, 'red')));
+  $('Reload').addEventListener('click', reloadList);
+  measureBars();
   $('Top').addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
   const showTop = () => { $('Top').hidden = window.scrollY < 400; };
   window.addEventListener('scroll', showTop, { passive: true });

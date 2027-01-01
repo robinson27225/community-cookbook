@@ -58,18 +58,20 @@
       </section>
 
       <section class="panel col-lg-8">
-        <h2>What to check</h2>
-        <ul>
-          <li>Spelling, missing words, and punctuation. Leave the member’s own way of telling the story, and spelling from their own country, as they are.</li>
-          <li>Could you cook from it? Every ingredient is used in the directions, and nothing in the directions is missing from the ingredients.</li>
-          <li>Amounts, times, and temperatures make sense and are written the same way: 1 cup (240 ml), 350°F (175°C), ½ teaspoon.</li>
-          <li>The steps are in the right order, and the number of servings makes sense.</li>
-          <li>Names, dates, and places match between the story, the captions, and the relative’s details.</li>
-          <li>The photos are clear, the right way up, and match their captions.</li>
-          <li>No living person is named or shown, except the member who sent the recipe.</li>
-        </ul>
         <form id="Check-form">
-          <label class="form-label" for="Notes">Your notes. For a change, say what it says now and what it should say.</label>
+          <h2>What to check</h2>
+          <p>Tick each line as you go. If only the member can answer something, ask it on that line: your question goes on the list they get with their final check, without your name.</p>
+          <ul class="checklist" id="Checklist">
+            <li data-topic="Spelling">Spelling, missing words, and punctuation. Leave the member’s own way of telling the story, and spelling from their own country, as they are.</li>
+            <li data-topic="Ingredients and directions">Could you cook from it? Every ingredient is used in the directions, and nothing in the directions is missing from the ingredients.</li>
+            <li data-topic="Amounts">Amounts, times, and temperatures make sense and are written the same way: 1 cup (240 ml), 350°F (175°C), ½ teaspoon.</li>
+            <li data-topic="Steps and servings">The steps are in the right order, and the number of servings makes sense.</li>
+            <li data-topic="Chapter"><span id="Chapter">The recipe is in the right chapter.</span></li>
+            <li data-topic="Names, dates, and places">Names, dates, and places match between the story, the captions, the relative’s details, and the relative’s WikiTree profile.<span id="Profile-box" hidden> <a id="Profile" target="_blank" rel="noopener"></a></span></li>
+            <li data-topic="Photos">The photos are clear, the right way up, and match their captions.</li>
+            <li data-topic="Living people">No living person is named or shown, except the member who sent the recipe.</li>
+          </ul>
+          <label class="form-label" for="Notes">Notes for the editors. For a change, say what it says now and what it should say.</label>
           <textarea class="form-control" id="Notes" rows="6" maxlength="2000"></textarea>
           <p class="mt-3 mb-2">Finish your check:</p>
           <div class="d-flex flex-wrap gap-2">

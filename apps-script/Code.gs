@@ -19,18 +19,20 @@ var SHEET_NAME = 'Cookbook submissions';
 var TIME_ZONE = 'America/New_York';
 var CLOSING_TIME = '24:00'; // Eastern, on the CLOSES, CHANGES_CLOSE, and CHECK_CLOSES dates: midnight at the end of that day. The pages say so too (app/js/submit.js, app/check.html)
 var CHANGES_CLOSE = '2027-01-06'; // last day for members to change a recipe already sent; a CHANGES_CLOSE script property replaces it. Also in app/terms.html
-var COLUMNS = ['id', 'created', 'updated', 'status', 'contributorId', 'title', 'category', 'version', 'fileId', 'folderId', 'tokenHash', 'notes', 'data', 'finalCheck'];
+var COLUMNS = ['id', 'created', 'updated', 'status', 'contributorId', 'title', 'category', 'version', 'fileId', 'folderId', 'tokenHash', 'notes', 'data', 'finalCheck', 'questions'];
 var CHECK_CLOSES = '2027-01-18'; // last day for a member to answer the final check of their pages; a CHECK_CLOSES script property replaces it. Also in app/check.html
+var MAX_QUESTIONS = 3000; // what an editor may ask a member on the final check, one question on each line. Must match the box in app/editor.html
+var MAX_ASK = 300; // one question from a proofreader. Must match app/js/proofread.js
 var MAX_ANSWERS = 20; // final check answers for each recipe; more are refused, so no one's words are dropped
 var PROOFREADERS = { name: 'Proofreaders', columns: ['WikiTree ID', 'Notes (only for you)'] }; // one person on each row, kept by hand
-var PROOFS = { name: 'Proofreading', columns: ['id', 'at', 'recipeId', 'title', 'version', 'proofreader', 'vote', 'notes', 'done'] }; // one check on each row, added by this script
+var PROOFS = { name: 'Proofreading', columns: ['id', 'at', 'recipeId', 'title', 'version', 'proofreader', 'vote', 'notes', 'done', 'questions'] }; // one check on each row, added by this script
 var VOTES = { good: 'Looks good', fix: 'Needs fixing' };
 var MAX_PROOFS = 20; // checks one person can send for one recipe
 var STATUSES = ['new', 'needs changes', 'approved', 'excluded'];
 var MAX_REQUEST = 14000000;
 var MAX_PHOTO_BYTES = 5000000;
 var PHOTO_PLACES = ['top-left', 'top-right', 'top', 'bottom-left', 'bottom-right', 'bottom'];
-var SCRIPT_VERSION = '0.8.4';
+var SCRIPT_VERSION = '0.8.6';
 // The WikiTree Team, as in the Marathon Kit and the What's Happening Kit.
 var EDITORS = ['Bech-2', 'Brown-8212', 'Casey-1', 'Fiscus-32', 'Harris-5439', 'Ko-31', 'Langholf-2', 'Nelson-3486', 'Robinson-27225', 'Trtnik-2', 'Weatherall-96', 'Whitten-1'];
 var WT_API = 'https://api.wikitree.com/api.php';
@@ -591,6 +593,13 @@ function answers_(row) {
   }
 }
 
+/** What an editor wants to ask the member, and the member's latest reply to each. Shown only behind the private link and to editors. */
+function questions_(row) {
+  var given = {};
+  answers_(row).forEach(function (a) { (a.replies || []).forEach(function (r) { given['q' + r.q] = r.a; }); });
+  return lines_(row.questions).map(function (q) { return { text: q, reply: given['q' + q] || '' }; });
+}
+
 /** The contributor as credited in the book: a name or ID they chose not to print is left out. */
 function printedContributor_(c) {
   var name = c.credit === 'id' ? '' : c.credit === 'first' ? c.name.split(/\s+/)[0] : c.name;
@@ -617,6 +626,7 @@ function check_(body) {
     version: Number(row.version),
     closed: checkClosed_(),
     answer: last ? { at: last.at, ok: last.ok, text: last.text } : null,
+    questions: questions_(row),
     submission: printed_(sub),
   };
 }
@@ -625,19 +635,25 @@ function answerCheck_(body) {
   if (checkClosed_()) fail_('The final check has closed. Please reply to our email instead.', 'closed');
   var good = body.good === true;
   var text = good ? '' : typed_(body.text, MAX_FIX, 'your message');
-  if (!good && !text) fail_('Tell us what needs fixing.', 'invalid');
+  var replies = (Array.isArray(body.replies) ? body.replies : []).map(function (r) {
+    return { q: text_(r && r.q, MAX_QUESTIONS), a: typed_(r && r.a, MAX_FIX, 'your answer') };
+  }).filter(function (r) { return r.q && r.a; });
+  if (!good && !text && !replies.length) fail_('Tell us what needs fixing.', 'invalid');
   return withLock_(function () {
     var row = findByKey_(body);
+    var asked = questions_(row).map(function (q) { return q.text; });
+    if (replies.some(function (r) { return asked.indexOf(r.q) < 0; })) fail_('Our questions have changed since you opened this page. Copy your answers, reload the page, then send them again.', 'invalid');
     // Which version they were looking at, so the editors can see if the recipe was edited since.
     var seen = Math.floor(Number(body.version));
     if (!(seen >= 1 && seen <= Number(row.version))) fail_('Reload this page, then send your answer again.', 'invalid');
     // Kept as the version of the recipe itself, so a new status or note between two answers makes no difference.
     var content = Number(mustRead_(row).contentVersion) || seen;
     var answer = { at: new Date().toISOString(), ok: good, text: text, version: Math.min(seen, content) };
+    if (replies.length) answer.replies = replies;
     var all = answers_(row).concat([answer]);
     if (all.length > MAX_ANSWERS || JSON.stringify(all).length > 45000) fail_('That is more than this page can keep. Please reply to our email instead.', 'full');
     row.finalCheck = JSON.stringify(all);
-    sheet_().getRange(1, COLUMNS.length).setValue('finalCheck'); // the heading, for a sheet from before 0.7.0
+    sheet_().getRange(1, COLUMNS.indexOf('finalCheck') + 1).setValue('finalCheck'); // the heading, for a sheet from before 0.7.0
     writeRow_(row);
     return { ok: true, answer: { at: answer.at, ok: answer.ok, text: answer.text } };
   });
@@ -650,7 +666,7 @@ function answerCheck_(body) {
 /** Every check, oldest first, however the tab was sorted. */
 function proofs_() {
   return tabRows_(PROOFS).map(function (line) {
-    return { id: line[0], at: line[1], recipeId: line[2], version: Number(line[4]) || 0, by: line[5], ok: line[6] !== VOTES.fix, text: line[7], done: line[8] };
+    return { id: line[0], at: line[1], recipeId: line[2], version: Number(line[4]) || 0, by: line[5], ok: line[6] !== VOTES.fix, text: line[7], done: line[8], questions: line[9] };
   }).filter(function (p) { return p.id && p.id !== PROOFS.columns[0] && p.recipeId && p.by; }).sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; });
 }
 
@@ -667,7 +683,7 @@ function findApproved_(body) {
 }
 
 function shownProof_(p) {
-  return { at: p.at, by: p.by, ok: p.ok, text: p.text, version: p.version };
+  return { at: p.at, by: p.by, ok: p.ok, text: p.text, questions: p.questions, version: p.version };
 }
 
 function proofList_(body, id) {
@@ -700,7 +716,8 @@ function proofOpen_(body, id) {
 function proofSend_(body, id) {
   var good = body.good === true;
   var text = typed_(body.text, MAX_FIX, 'your notes');
-  if (!good && !text) fail_('Say what needs fixing.', 'invalid');
+  var asks = typedList_(body.questions, 20, MAX_ASK + 40, 'your questions').map(function (q) { return q.replace(/\s+/g, ' '); });
+  if (!good && !text && !asks.length) fail_('Say what needs fixing.', 'invalid');
   return withLock_(function () {
     var row = findApproved_(body);
     var version = contentVersion_(mustRead_(row), row);
@@ -710,14 +727,37 @@ function proofSend_(body, id) {
     var mine = proofs_().filter(function (p) { return p.recipeId === row.id && sameId_(p.by, id); });
     // When our answer is lost on the way, the page sends the same check again, with the same id.
     var proofId = /^[\w-]{36}$/.test(String(body.proofId || '')) ? String(body.proofId) : Utilities.getUuid();
-    var arrived = mine.filter(function (p) { return p.id === proofId && p.ok === good && p.text === text; })[0];
+    var arrived = mine.filter(function (p) { return p.id === proofId && p.ok === good && p.text === text && p.questions === asks.join('\n'); })[0];
     if (arrived) return { ok: true, edited: seen < version, version: version, checks: proofChecks_(row, id) };
     if (proofs_().some(function (p) { return p.id === proofId; })) proofId = Utilities.getUuid();
     if (mine.length >= MAX_PROOFS) fail_('You have sent as many checks of this recipe as we can keep. Please message the cookbook team instead.', 'full');
-    tab_(PROOFS).appendRow([proofId, new Date().toISOString(), row.id, row.title, seen, id, good ? VOTES.good : VOTES.fix, text, ''].map(cell_));
+    if (asks.length) ask_(row, asks);
+    var sheet = tab_(PROOFS);
+    if (asks.length) sheet.getRange(1, PROOFS.columns.length).setValue('questions'); // the heading, for a tab from before 0.8.6
+    sheet.appendRow([proofId, new Date().toISOString(), row.id, row.title, seen, id, good ? VOTES.good : VOTES.fix, text, '', asks.join('\n')].map(cell_));
     SpreadsheetApp.flush();
     return { ok: true, edited: seen < version, version: version, checks: proofChecks_(row, id) };
   });
+}
+
+/** Put a proofreader's questions on the member's list, after the ones there. Call inside withLock_. */
+function ask_(row, asks) {
+  var there = lines_(row.questions);
+  var all = there.concat(asks.filter(function (q, i) { return there.indexOf(q) < 0 && asks.indexOf(q) === i; })).join('\n');
+  if (all.length > MAX_QUESTIONS) fail_('This recipe already has as many questions as the member’s page can hold. Put yours in the notes for the editors instead.', 'full');
+  row.questions = all;
+  writeQuestions_(row);
+}
+
+/** Only this cell, so a question never counts as a change to the recipe or stops a save that is under way. */
+function writeQuestions_(row) {
+  var column = COLUMNS.indexOf('questions') + 1;
+  sheet_().getRange(1, column).setValue('questions'); // the heading, for a sheet from before 0.8.5
+  sheet_().getRange(row.line, column).setValue(cell_(row.questions));
+}
+
+function lines_(text) {
+  return String(text || '').split('\n').map(function (q) { return q.trim(); }).filter(Boolean);
 }
 
 /** An editor has dealt with a proofreader's notes, or wants them back on the list. */
@@ -728,7 +768,7 @@ function proofDone_(body) {
     var line = tabRows_(PROOFS).map(function (l) { return l[0]; }).indexOf(wanted);
     if (line < 0 || wanted === PROOFS.columns[0]) fail_('That check was not found. Reload the list.', 'not-found');
     var done = body.done === true ? new Date().toISOString() : '';
-    sheet.getRange(line + 1, PROOFS.columns.length).setValue(cell_(done));
+    sheet.getRange(line + 1, PROOFS.columns.indexOf('done') + 1).setValue(cell_(done));
     return { ok: true, done: done };
   });
 }
@@ -750,7 +790,7 @@ function list_() {
   var proofs = proofs_();
   rows_().forEach(function (r) {
     var sub = read_(r);
-    if (sub) good.push({ id: r.id, created: r.created, updated: r.updated, status: r.status, version: Number(r.version), notes: r.notes, answers: answers_(r), proofs: proofs.filter(function (p) { return p.recipeId === r.id; }), checkKey: r.status === 'excluded' ? '' : checkKey_(r.id, secret), submission: sub });
+    if (sub) good.push({ id: r.id, created: r.created, updated: r.updated, status: r.status, version: Number(r.version), notes: r.notes, questions: r.questions, answers: answers_(r), proofs: proofs.filter(function (p) { return p.recipeId === r.id; }), checkKey: r.status === 'excluded' ? '' : checkKey_(r.id, secret), submission: sub });
     else damaged.push({ line: r.line, id: r.id, title: r.title, contributorId: r.contributorId });
   });
   return { ok: true, rows: good, damaged: damaged };
@@ -779,6 +819,13 @@ function save_(body) {
     if (body.status === 'approved' && PRINTABLE_TYPES.indexOf(type) < 0) fail_('This relative is not shown to have died, so the recipe can’t be approved. Choose “needs changes” or “excluded”.', 'living');
     row.status = body.status;
     row.notes = text_(body.notes, 2000);
+    if (body.questions !== undefined) { // a page from before 0.8.5 sends none, and must not empty them
+      // A proofreader may have asked something while this page was open: keep what the editor has not seen.
+      var seen = body.questionsSeen === undefined ? lines_(row.questions) : lines_(body.questionsSeen);
+      var kept = lines_(row.questions).filter(function (q) { return seen.indexOf(q) < 0; });
+      row.questions = typed_(lines_(body.questions).concat(kept).join('\n'), MAX_QUESTIONS, 'the questions');
+      sheet_().getRange(1, COLUMNS.indexOf('questions') + 1).setValue('questions'); // the heading, for a sheet from before 0.8.5
+    }
     if (sub) {
       // What the member agreed to is theirs: an editor's save never changes it.
       sub.consents = before.consents;
@@ -795,7 +842,7 @@ function save_(body) {
       row.updated = new Date().toISOString();
       writeRow_(row);
     }
-    return { ok: true, version: Number(row.version), checkKey: row.status === 'excluded' ? '' : checkKey_(row.id, secret), submission: JSON.parse(row.data) };
+    return { ok: true, version: Number(row.version), questions: row.questions, checkKey: row.status === 'excluded' ? '' : checkKey_(row.id, secret), submission: JSON.parse(row.data) };
   });
 }
 

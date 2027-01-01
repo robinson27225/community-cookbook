@@ -46,7 +46,7 @@ const signIn = async (page, id) => { n += 1; await go(`${base}/${page}.html?auth
 const pagesShown = 'document.querySelectorAll("#Pages .page").length >= 2 && document.getElementById("Message").hidden';
 const openFirst = async () => { await run('document.querySelector("#Todo button").click()'); await settle(pagesShown); };
 const titles = (id) => run(`[...document.querySelectorAll("#${id} button")].map((b) => b.innerText)`);
-const type = (words) => run(`(() => { const t = document.getElementById("Notes"); t.value = ${JSON.stringify(words)}; t.dispatchEvent(new Event("input")); })()`);
+const type = (words) => run(`(() => { const t = document.getElementById("Notes"); t.value = ${JSON.stringify(words)}; t.dispatchEvent(new Event("input", { bubbles: true })); })()`);
 
 try {
   await size(1300, 900);
@@ -65,22 +65,29 @@ try {
   await shoot('proof-list');
   await openFirst();
   const first = await text('Title');
+  check('the list names the recipe’s chapter, as the page prints it', await run('(() => { const c = document.getElementById("Chapter").textContent; return c.includes(`“${document.querySelector("#Pages .kicker").textContent}”`) && c.includes("Soups & Stews; Main Dishes"); })()'));
+  check('the list links to the relative’s profile', await run('(() => { const a = document.getElementById("Profile"); return a.offsetParent !== null && a.href.startsWith("https://www.wikitree.com/wiki/") && a.href.endsWith(document.querySelector("#Pages figcaption:last-of-type") ? [...document.querySelectorAll("#Pages figcaption")].at(-1).textContent : "?"); })()'));
   check('nothing private on the page', !(await run('document.body.innerText')).includes('a private note'));
   await shoot('proof-recipe');
   await click('Fix');
   check('"Needs fixing" asks for a note', (await text('Problem')).includes('Say in the notes') && !(await visible('Sent')));
+  check('every line has a tick box and a question', await run('[...document.querySelectorAll("#Checklist li")].length === 8 && [...document.querySelectorAll("#Checklist li")].every((li) => li.querySelector("input[type=checkbox]") && li.querySelector("input[type=text]"))'));
+  await run('(() => { document.getElementById("Tick-0").click(); document.querySelector("label[for=Tick-3]").click(); const a = document.getElementById("Ask-6"); a.value = "Who is <b>on the left</b>?"; a.dispatchEvent(new Event("input", { bubbles: true })); })()');
   await type('Not sent yet');
   await go(`${base}/proofread.html`);
   await settle(pagesShown);
   check('a reload keeps the recipe and the notes', await text('Title') === first && await run('document.getElementById("Notes").value') === 'Not sent yet');
+  check('and the ticks and the question', await run('[...document.querySelectorAll("#Checklist input[type=checkbox]")].map((t) => t.checked).join()') === 'true,false,false,true,false,false,false,false' && await run('document.getElementById("Ask-6").value') === 'Who is <b>on the left</b>?');
+  await shoot('proof-checklist');
   await type('It says 2 cups.\nIt should say 3 <b>cups</b>.');
   await click('Fix');
   await settle('!document.getElementById("Sent").hidden');
   check('the check comes back as typed', (await text('Others')).includes('It should say 3 <b>cups</b>.') && !(await visible('Check-form')));
+  check('and the question is on its way', (await text('Sent-text')).includes('question is on the member’s list') && (await text('Others')).includes('Photos: Who is <b>on the left</b>?'));
   await shoot('proof-sent');
   await click('Next');
   await settle(`document.getElementById("Title").innerText !== ${JSON.stringify(first)} && ${pagesShown}`);
-  check('the next one starts empty', await run('document.getElementById("Notes").value') === '' && !(await visible('Others')) && await visible('Check-form'));
+  check('the next one starts empty', await run('document.getElementById("Notes").value') === '' && await run('[...document.querySelectorAll("#Checklist input")].every((i) => !i.checked && !i.value.replace("on", ""))') && !(await visible('Others')) && await visible('Check-form'));
   await click('Good');
   await settle('!document.getElementById("Sent").hidden');
   await click('Next');
@@ -151,8 +158,15 @@ try {
   await until('!document.getElementById("Detail").hidden && document.querySelectorAll("#Edit-preview .page").length >= 2');
   check('and the notes, as typed', (await text('Proofs')).includes('It should say 3 <b>cups</b>.') && (await text('Proofs')).includes('Typed before'));
   await shoot('editor-proofs');
-  await run('for (const b of document.querySelectorAll("#Proofs button")) b.click()');
-  await until('[...document.querySelectorAll("#Proofs button")].every((b) => b.innerText === "Not done after all")');
+  check('the editor finds the question in the contributor’s list', await run('document.getElementById("Questions").value') === 'Photos: Who is <b>on the left</b>?');
+  const asked = await run('document.getElementById("Questions").value');
+  await run('document.getElementById("Questions").value = ""');
+  await run('[...document.querySelectorAll("#Proofs button")].filter((b) => b.innerText === "Ask the contributor").forEach((b) => b.click())');
+  check('"Ask the contributor" copies each note onto its own line', await run('document.getElementById("Questions").value.split("\\n").length === [...document.querySelectorAll("#Proofs button")].filter((b) => b.innerText === "Ask the contributor").length && document.getElementById("Questions").value.includes("3 <b>cups</b>")'));
+  await shoot('editor-ask');
+  await run(`document.getElementById("Questions").value = ${JSON.stringify(asked)}`); // as saved, so the page has nothing to ask when we leave it
+  await run('[...document.querySelectorAll("#Proofs button")].filter((b) => b.innerText === "Mark as done").forEach((b) => b.click())');
+  await until('[...document.querySelectorAll("#Proofs button")].filter((b) => b.innerText !== "Ask the contributor").every((b) => b.innerText === "Not done after all")');
   await run('document.getElementById("Clear").click()');
   check('marking them done settles it', (await cells()).includes('2 checks') && !(await cells()).some((c) => c.includes('fixing')));
   // Are ⅓, ⅔, and ⅛ printed in Roboto?
