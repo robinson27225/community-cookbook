@@ -9,6 +9,7 @@ import { recipeFields, makePreview, debounce } from './recipeform.js';
 import { el, recipePages, shareRecipe, profileUrl } from './layout.js';
 import { planBook, MAX_PAGES_FOR_GUTTER } from './book.js';
 import { renderBook, setPrintSize, DEFAULT_SETTINGS, thanksLines, notThanked } from './bookview.js';
+import { readGroups, drawReadBar } from './readbar.js';
 import { coverSize, renderCover, printWidth } from './cover.js';
 import { FORMATS, printCost, minimumPrice, royalty } from './cost.js';
 import { permissionsCsv } from './report.js';
@@ -134,7 +135,9 @@ function drawQueue() {
   }
   drawSorts();
   $('Clear').hidden = !filtered && !sorts.length;
-  const received = rows.filter((r) => r.status !== 'excluded').length;
+  const counted = rows.filter((r) => r.status !== 'excluded');
+  const received = counted.length;
+  drawReadBar($('Reading'), readGroups(counted.map((r) => proofCheck(r).people)));
   $('Counts').textContent = [...(filtered ? [`Showing ${shown.length} of ${rows.length}`] : []), `${received} of ${RECIPE_CAP} recipes`, ...STATUSES.map((s) => `${s}: ${rows.filter((r) => r.status === s).length}`)].join(' · ');
   try { sessionStorage.setItem(LIST_KEY, JSON.stringify({ sorts, filters })); } catch { /* start fresh next time */ }
 }

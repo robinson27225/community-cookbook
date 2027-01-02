@@ -11,7 +11,7 @@ const base = `http://127.0.0.1:${server.address().port}`;
 const backend = async (body) => (await fetch(`${base}/mock/backend`, { method: 'POST', body: JSON.stringify(body) })).json();
 
 for (const row of [...fictional(6), fictionalLong()]) {
-  const sent = await backend({ action: 'submit', submission: { ...row.submission, photos: [] } });
+  const sent = await backend({ action: 'submit', profileId: 'Demo-Private-3', submission: { ...row.submission, photos: [] } }); // the ID is for the recipe whose relative is private
   const saved = await backend({ action: 'save', code: 'test-editor-code', id: sent.id, version: 1, status: 'approved', notes: '' });
   if (!saved.ok) throw new Error(saved.error);
 }

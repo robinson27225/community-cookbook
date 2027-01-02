@@ -22,6 +22,7 @@ var CHANGES_CLOSE = '2027-01-06'; // last day for members to change a recipe alr
 var COLUMNS = ['id', 'created', 'updated', 'status', 'contributorId', 'title', 'category', 'version', 'fileId', 'folderId', 'tokenHash', 'notes', 'data', 'finalCheck', 'questions'];
 var CHECK_CLOSES = '2027-01-18'; // last day for a member to answer the final check of their pages; a CHECK_CLOSES script property replaces it. Also in app/check.html
 var MAX_QUESTIONS = 3000; // what an editor may ask a member on the final check, one question on each line. Must match the box in app/editor.html
+var READ_GROUPS = 5; // read by 0, 1, 2, 3, and 4 or more people. Must match READ_LABELS in app/js/readbar.js
 var MAX_ASK = 300; // one question from a proofreader. Must match app/js/proofread.js
 var MAX_ANSWERS = 20; // final check answers for each recipe; more are refused, so no one's words are dropped
 var PROOFREADERS = { name: 'Proofreaders', columns: ['WikiTree ID', 'Notes (only for you)'] }; // one person on each row, kept by hand
@@ -32,7 +33,7 @@ var STATUSES = ['new', 'needs changes', 'approved', 'excluded'];
 var MAX_REQUEST = 14000000;
 var MAX_PHOTO_BYTES = 5000000;
 var PHOTO_PLACES = ['top-left', 'top-right', 'top', 'bottom-left', 'bottom-right', 'bottom'];
-var SCRIPT_VERSION = '0.8.6';
+var SCRIPT_VERSION = '0.8.8';
 // The WikiTree Team, as in the Marathon Kit and the What's Happening Kit.
 var EDITORS = ['Bech-2', 'Brown-8212', 'Casey-1', 'Fiscus-32', 'Harris-5439', 'Ko-31', 'Langholf-2', 'Nelson-3486', 'Robinson-27225', 'Trtnik-2', 'Weatherall-96', 'Whitten-1'];
 var WT_API = 'https://api.wikitree.com/api.php';
@@ -42,6 +43,7 @@ var TERMS_VERSION = '2026-11-30.2'; // must match app/js/recipe.js; change both 
 // The most each part of a recipe may hold. Must match LIMITS in app/js/recipe.js (a test compares them).
 var LIMITS = { title: 70, story: 4000, yield: 60, ingredients: 60, ingredientLine: 200, directions: 6000, directionLines: 100, source: 200, caption: 90, credit: 160, relationship: 60, name: 150 };
 var MAX_FIX = 2000; // what a member or a proofreader may write in one check. Must match the boxes in app/check.html and app/proofread.html
+var MAX_FIXES = 4500; // all the corrections from one final check together: every line of the checklist (300 each, app/js/check.js) and the box below it. A test adds them up
 var PRINTABLE_TYPES = ['public', 'limited']; // relatives who have died: the only ones that can go in the book
 
 /** Run once from the editor. Safe to run again: it keeps what already exists. */
@@ -141,13 +143,18 @@ function status_() {
   return { ok: true, open: before(closes), changesOpen: before(changesClose), early: today < opens, opens: opens, closes: closes, changesClose: changesClose, version: SCRIPT_VERSION };
 }
 
-/** The status plus how many recipes count toward the goal: all but the excluded ones. Only the number is given out. */
+/**
+ * The status plus two counts, of all recipes but the excluded ones: how many there are, and how many were proofread by
+ * nobody, one, two, three, and four or more people. Only the numbers are given out.
+ */
 function publicStatus_() {
   var status = status_();
   try {
-    status.received = rows_().filter(function (r) { return r.status !== 'excluded'; }).length;
+    var counted = rows_().filter(function (r) { return r.status !== 'excluded'; });
+    status.received = counted.length;
+    status.reads = reads_(counted);
   } catch (error) {
-    console.error(error); // the page works without the progress bar
+    console.error(error); // the page works without the progress bars
   }
   return status;
 }
@@ -377,6 +384,99 @@ function checkPhotos_(photos, previous) {
   });
 }
 
+// ---- what WikiTree says about the relative ----
+// The page works out what to print, but anyone can send a request without the page. So this script asks WikiTree too,
+// as a logged-out visitor, and prints what WikiTree says. The five functions below match app/js/people.js and
+// app/js/privacy.js, and a test compares them.
+
+var PROFILE_FIELDS = 'Id,Name,FirstName,MiddleName,RealName,Prefix,Suffix,LastNameAtBirth,LastNameCurrent,BirthDate,BirthDateDecade,BirthLocation,DeathDate,DeathDateDecade,DeathLocation,IsLiving,Privacy,DataStatus';
+var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+function profileDate_(date, status, decade) {
+  var d = String(date || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!d || d[1] === '0000') return /^\d{4}s$/.test(String(decade || '')) ? decade : '';
+  var month = MONTHS[Number(d[2]) - 1];
+  var text = !month ? d[1] : Number(d[3]) ? Number(d[3]) + ' ' + month + ' ' + d[1] : month + ' ' + d[1];
+  var word = { guess: 'about', before: 'before', after: 'after' }[status];
+  return word ? word + ' ' + text : text;
+}
+
+function profileName_(p) {
+  var known = function (s) { return s && s !== 'Unknown' ? s : ''; };
+  var birth = known(p.LastNameAtBirth);
+  var now = known(p.LastNameCurrent);
+  var surname = birth && now && birth !== now ? '(' + birth + ') ' + now : birth || now;
+  return [p.Prefix, p.FirstName || p.RealName, p.MiddleName, surname, p.Suffix].filter(Boolean).join(' ').trim();
+}
+
+function profileReadable_(p) {
+  return Boolean(p.FirstName || p.RealName || p.LastNameAtBirth || p.LastNameCurrent);
+}
+
+function profileFacts_(p) {
+  if (!profileReadable_(p)) return { name: '', born: '', birthPlace: '', died: '', deathPlace: '' };
+  var status = p.DataStatus || {};
+  return {
+    name: profileName_(p),
+    born: profileDate_(p.BirthDate, status.BirthDate, p.BirthDateDecade),
+    birthPlace: p.BirthLocation || '',
+    died: profileDate_(p.DeathDate, status.DeathDate, p.DeathDateDecade),
+    deathPlace: p.DeathLocation || '',
+  };
+}
+
+/** 'living', 'died', or '' when a logged-out visitor can't tell. */
+function profileLife_(p) {
+  if (/^(1|true)$/.test(String(p.IsLiving))) return 'living';
+  if (/^(0|false)$/.test(String(p.IsLiving)) || profileDate_(p.DeathDate, '', p.DeathDateDecade)) return 'died';
+  var exact = profileDate_(p.BirthDate, '', '');
+  var born = exact ? Number(String(p.BirthDate).slice(0, 4)) : Number(String(profileDate_('', '', p.BirthDateDecade)).slice(0, 4)) + 9;
+  if (born < 1000) return '';
+  return new Date().getFullYear() - born >= 100 ? 'died' : 'living';
+}
+
+/** The profile as a logged-out visitor sees it. A private one can be there with little more than its ID. */
+function publicProfile_(id) {
+  var answer;
+  try {
+    answer = askWikiTree_({ action: 'getProfile', key: id, fields: PROFILE_FIELDS });
+  } catch (error) {
+    console.error(error);
+    fail_('WikiTree didn’t answer, so your relative’s profile couldn’t be checked. Please send your recipe again in a minute.', 'profile');
+  }
+  var hit = (Array.isArray(answer) ? answer[0] : answer) || {};
+  var p = hit.profile || {};
+  if (!p.Id && !p.Name && !/permission|privacy/i.test(String(hit.status))) fail_('WikiTree has no profile for ' + id + '. Look up your relative again in step 2, then send your recipe.', 'profile');
+  return p;
+}
+
+/**
+ * Put WikiTree's own public details in place of the ones that were sent. The only details kept as sent are private ones
+ * that the member ticked the extra permission for: a logged-out visitor can't see those, so the editors get a note.
+ */
+function verifyRelative_(sub, profileId) {
+  var a = sub.ancestor;
+  var id = a.wtId || text_(profileId, 100);
+  if (!/^[^\s\/\\?#]+.*-\d+$/.test(id)) fail_('Reload the page, look up your relative again in step 2, then send your recipe.', 'profile');
+  var p = publicProfile_(id);
+  var life = profileLife_(p);
+  if (life === 'living') fail_('The cookbook is for relatives who have died, and WikiTree lists ' + id + ' as living. Living people can’t be in the book.', 'living');
+  var readable = profileReadable_(p);
+  var open = readable && life === 'died' && !(Number(p.Privacy) > 0 && Number(p.Privacy) < 50);
+  if (a.profileType === 'public' && !open) fail_('WikiTree doesn’t show all of ' + id + ' to the public. Look up your relative again in step 2, then send your recipe.', 'profile');
+  if (open) {
+    a.profileType = 'public';
+    a.permission = false;
+  }
+  a.wtId = readable || a.permission ? id : '';
+  if (!a.permission) {
+    var facts = profileFacts_(p);
+    Object.keys(facts).forEach(function (key) { a[key] = text_(facts[key], key === 'name' ? LIMITS.name : key === 'born' || key === 'died' ? 40 : 300); });
+    if ([p.LastNameAtBirth, p.LastNameCurrent].indexOf(a.surname) < 0 || a.name.indexOf(a.surname) < 0) a.surname = '';
+  }
+  if (life !== 'died') a.deathUnconfirmed = true;
+}
+
 // ---- the sheet ----
 
 function sheet_() {
@@ -501,6 +601,8 @@ function submit_(body) {
   if (!(body.id ? now.changesOpen : now.open) && !teamTest) fail_(body.id ? 'Changes are not being accepted right now.' : 'Recipes are not being accepted right now.', 'closed');
   var sub = clean_(body.submission);
   require_(sub);
+  if (body.id) findMine_(body); // so only the member's own browser makes this script ask WikiTree
+  verifyRelative_(sub, body.profileId); // before the lock: WikiTree can be slow, and others are waiting
   sub.agreedAt = new Date().toISOString();
   return withLock_(function () {
     var rows = rows_();
@@ -634,7 +736,7 @@ function check_(body) {
 function answerCheck_(body) {
   if (checkClosed_()) fail_('The final check has closed. Please reply to our email instead.', 'closed');
   var good = body.good === true;
-  var text = good ? '' : typed_(body.text, MAX_FIX, 'your message');
+  var text = good ? '' : typed_(body.text, MAX_FIXES, 'your message');
   var replies = (Array.isArray(body.replies) ? body.replies : []).map(function (r) {
     return { q: text_(r && r.q, MAX_QUESTIONS), a: typed_(r && r.a, MAX_FIX, 'your answer') };
   }).filter(function (r) { return r.q && r.a; });
@@ -668,6 +770,16 @@ function proofs_() {
   return tabRows_(PROOFS).map(function (line) {
     return { id: line[0], at: line[1], recipeId: line[2], version: Number(line[4]) || 0, by: line[5], ok: line[6] !== VOTES.fix, text: line[7], done: line[8], questions: line[9] };
   }).filter(function (p) { return p.id && p.id !== PROOFS.columns[0] && p.recipeId && p.by; }).sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; });
+}
+
+/** How many of these recipes were read by 0, 1, 2, 3, and 4 or more people. */
+function reads_(rows) {
+  var people = {};
+  proofs_().forEach(function (p) { (people[p.recipeId] = people[p.recipeId] || {})[p.by.toLowerCase()] = true; });
+  var groups = [];
+  for (var i = 0; i < READ_GROUPS; i += 1) groups.push(0);
+  rows.forEach(function (r) { groups[Math.min(Object.keys(people[r.id] || {}).length, READ_GROUPS - 1)] += 1; });
+  return groups;
 }
 
 /** The version of the recipe itself, which a new status or note doesn't change. */
@@ -831,6 +943,7 @@ function save_(body) {
       sub.consents = before.consents;
       sub.termsVersion = before.termsVersion || '';
       sub.agreedAt = before.agreedAt || '';
+      if (before.ancestor.deathUnconfirmed) sub.ancestor.deathUnconfirmed = true;
       sub.editedVersion = Number(row.version) + 1;
       store_(row, sub, checkPhotos_(body.submission.photos, before.photos), 'editor');
     } else {

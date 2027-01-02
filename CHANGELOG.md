@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.8.8 (1 January 2027)
+
+App and storage script. Deploy `Code.gs` 0.8.8 before uploading the app. Azure Robinson asked for these changes.
+
+- A bar shows how many recipes were not read yet, and how many were read once, twice, three times, and four or more times. It is on the proofreading page, the editors' page, and the main page. It counts people, so the same person reading a recipe again is still one.
+- Now that recipes have closed, the main page shows the front cover, the news that submissions are closed, and the proofreading bar in place of the count toward 100.
+- The main page links to the G2G post for anyone who would like to help proofread, until 14 January 2027.
+- Members who sent a recipe can still change it until the changes close. They log in with the Apps button, in the browser they sent it from. The form is hidden from everyone else, and comes back by itself when recipes open again.
+- The storage script's public status now also gives out the five proofreading numbers, and nothing else new.
+
+## 0.8.7 (1 January 2027)
+
+App and storage script. Deploy `Code.gs` 0.8.7 before uploading the app. Both changes came from a code review.
+
+- On the final check, a member can fill every line of the checklist and the box below it, and it all sends. Before, more than 2,000 characters together was refused.
+- When a member sends a recipe or a change, the storage script now looks up the relative on WikiTree itself. It refuses a profile that doesn't exist or is listed as living, and it prints WikiTree's public details, not the ones the page sent.
+- Private details are still the member's own, with the extra permission ticked. If WikiTree doesn't publicly show that the relative has died, editors see a note to check.
+
 ## 0.8.6 (1 January 2027)
 
 App and storage script. Deploy `Code.gs` 0.8.6 before uploading the app.

@@ -23,6 +23,24 @@ a:visited { color: #800080; }
 .goal { margin-bottom: 1rem; padding: 0.6rem 0.9rem; background: #fff; border: 1px solid #dedecb; border-radius: 8px; }
 .goal-text { margin-bottom: 0.35rem; font-weight: 500; color: var(--wt-dark); }
 .goal .progress { height: 1.1rem; --bs-progress-bg: #e4e4d8; --bs-progress-bar-bg: var(--wt-green); }
+/* How many people have read each recipe. */
+.read-bar { display: flex; gap: 1px; height: 2.6rem; overflow: hidden; border: 1px solid #8a8a72; border-radius: 6px; background: #8a8a72; }
+.read-bar > div { flex: 0 1 0; min-width: 2rem; display: flex; align-items: center; justify-content: center; font-size: 1.15rem; font-weight: 700; }
+.read-key { display: flex; flex-wrap: wrap; gap: 0.2rem 1.1rem; margin-top: 0.5rem; font-size: 0.875rem; }
+.read-key i { display: inline-block; width: 0.9rem; height: 0.9rem; margin-right: 0.4rem; border: 1px solid #8a8a72; border-radius: 3px; vertical-align: -0.1rem; }
+.read-0 { background: #c2410c; color: #fff; }
+.read-1 { background: #f2b61c; color: #173f1c; }
+.read-2 { background: #fdf3b4; color: #173f1c; }
+.read-3 { background: #cfe8c4; color: #173f1c; }
+.read-4 { background: #1f5c28; color: #fff; }
+/* The main page once recipes have closed: the front cover (6 by 9 inches, without the trimmed edges) beside the news. */
+.closed { display: flex; flex-wrap: wrap; gap: 2rem; align-items: center; justify-content: center; max-width: 1100px; margin: 1.5rem auto; }
+.closed-news { flex: 1 1 22rem; min-width: 0; }
+.closed-news h2 { color: var(--wt-dark); }
+.cover-front { position: relative; flex: none; width: 6in; height: 9in; zoom: 0.6; overflow: hidden; border-radius: 4px 8px 8px 4px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.4); }
+/* As heavy as the heading on the printed cover. */
+.cover-front .cover-title { font-weight: 500; }
+.cover-front .cover { position: absolute; top: -0.125in; left: 0; }
 /* Tick boxes: Bootstrap's pale grey outline is hard to see when empty, so draw a bold dark one, a little larger. */
 .form-check { padding-left: 2.25em; }
 .form-check .form-check-input { width: 1.5em; height: 1.5em; margin-top: 0.05em; margin-left: -2.25em; border: 2px solid var(--wt-dark); background-color: #fff; cursor: pointer; }

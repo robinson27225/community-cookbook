@@ -1,8 +1,9 @@
 // Settings for the cookbook app.
 // After deploying apps-script/Code.gs, paste its web app address into LIVE_SCRIPT_URL.
-export const VERSION = '0.8.6';
+export const VERSION = '0.8.8';
 export const APP_ID = 'wikitreecookbook';
 export const EDITION = 2027;
+export const PROOFREAD_ENDS = '2027-01-14'; // the last day the main page asks for proofreaders
 export const BOOK_TITLE = 'WikiTree Community Cookbook';
 export const HELP_URL = 'https://www.wikitree.com/wiki/Space:Community_Cookbook';
 

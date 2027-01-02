@@ -6,6 +6,7 @@ import { chapterChoices } from './categories.js';
 import { makePreview } from './recipeform.js';
 import { startLogin, cleanAddress } from './login.js';
 import { el, profileUrl } from './layout.js';
+import { readGroups, drawReadBar } from './readbar.js';
 import { makeChecklist, written } from './checklist.js';
 
 const $ = (id) => document.getElementById(id);
@@ -87,6 +88,7 @@ function drawList() {
     return item;
   };
   const people = (r) => (r.people ? `read by ${r.people} ${r.people === 1 ? 'person' : 'people'}` : 'not read yet');
+  drawReadBar($('Reading'), readGroups(recipes.map((r) => r.people)));
   const left = todo();
   const done = recipes.filter((r) => !left.includes(r)).sort((a, b) => a.title.localeCompare(b.title, 'en'));
   $('Todo').replaceChildren(...left.map((r) => line(r, editedSince(r) ? 'edited since you checked it' : people(r))));

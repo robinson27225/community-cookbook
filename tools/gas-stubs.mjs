@@ -3,6 +3,16 @@
 import { readFileSync } from 'node:fs';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import vm from 'node:vm';
+import { answer } from './mock-wikitree.mjs';
+import { fictional } from './fictional.mjs';
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const asDate = (text) => { const [year, month, day] = String(text).split(' ').reverse(); return `${year}-${String(MONTHS.indexOf(month) + 1).padStart(2, '0')}-${String(day ?? 0).padStart(2, '0')}`; };
+/** The public profiles of the fictional recipes' relatives. */
+const RELATIVES = new Map(fictional(100).map(({ submission: { ancestor: a } }) => [a.wtId, a]).filter(([id]) => id).map(([id, a]) => [id, {
+  Id: 1000, Name: id, FirstName: a.name.slice(0, -a.surname.length - 1), LastNameAtBirth: a.surname, LastNameCurrent: a.surname, IsLiving: 0, Privacy: 60, DataStatus: {},
+  BirthDate: asDate(a.born), BirthLocation: a.birthPlace, DeathDate: asDate(a.died), DeathLocation: a.deathPlace,
+}]));
 
 export function loadBackend({ today = '2026-12-10', opens = '2026-12-07', closes = '2027-01-10', changesClose = '', code = 'test-editor-code', editors = '', proofreaders = [] } = {}) {
   const files = new Map(); // id -> { name, bytes, folder }
@@ -10,7 +20,7 @@ export function loadBackend({ today = '2026-12-10', opens = '2026-12-07', closes
   const sheets = new Map(); // id -> rows
   const props = new Map();
   const cache = new Map();
-  const state = { today, sleeps: 0, locked: false, errors: [], flushes: 0, asked: [], wikiTreeDown: false };
+  const state = { today, sleeps: 0, locked: false, errors: [], flushes: 0, asked: [], wikiTreeDown: false, profiles: {} };
   const ID = () => randomUUID();
 
   const blobOf = (file) => ({
@@ -94,6 +104,11 @@ export function loadBackend({ today = '2026-12-10', opens = '2026-12-07', closes
     UrlFetchApp: {
       fetch: (url, { payload }) => {
         state.asked.push({ url, ...payload });
+        if (payload.action === 'getProfile') {
+          const known = state.profiles[payload.key] ?? RELATIVES.get(payload.key);
+          const said = known ? [{ page_name: payload.key, profile: known, status: 0 }] : answer(payload, '');
+          return { getResponseCode: () => (state.wikiTreeDown ? 503 : 200), getContentText: () => JSON.stringify(said) };
+        }
         const id = String(payload.authcode).match(/^code-(.+?)(~\d+)?$/)?.[1];
         const used = state.asked.filter((a) => a.authcode === payload.authcode).length > 1;
         const clientLogin = id && !used ? { result: 'Success', username: id, userid: '1' } : { result: 'Illegal' };
@@ -114,6 +129,8 @@ export function loadBackend({ today = '2026-12-10', opens = '2026-12-07', closes
 
   return {
     state, files, folders, sheets, tabs, props, cache,
+    /** A function of the script, to try on its own. */
+    run: (name, ...args) => JSON.parse(JSON.stringify(context[name](...args))),
     isProofreader: (id) => context.isProofreader_(id),
     /** The rows of another tab, by its name. */
     tab: (name) => tabs.get(`${props.get('SHEET_ID')}/${name}`),

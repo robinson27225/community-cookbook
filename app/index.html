@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>WikiTree Community Cookbook: send your recipe</title>
+  <title>WikiTree Community Cookbook</title>
   <link rel="icon" type="image/png" sizes="32x32" href="img/icon-32.png">
   <link rel="icon" type="image/png" sizes="192x192" href="img/icon-192.png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
@@ -24,8 +24,8 @@
   </header>
 
   <main class="container-fluid py-3">
-    <p class="lead">Share one special recipe connected to someone in your family. You can watch your pages take shape as you type.</p>
-    <div id="Status" class="banner gold" role="status">Checking whether recipes are being accepted…</div>
+    <p class="lead" id="Lead" hidden>Share one special recipe connected to someone in your family. You can watch your pages take shape as you type.</p>
+    <div id="Status" class="banner gold" role="status">Opening the cookbook…</div>
     <div id="Progress" class="goal" hidden>
       <div class="goal-text" id="Progress-text"></div>
       <div class="progress" id="Progress-meter" role="progressbar" aria-labelledby="Progress-text" aria-valuemin="0"><div class="progress-bar" id="Progress-bar"></div></div>
@@ -33,7 +33,18 @@
     <div id="Login-prompt" class="banner gold" hidden>You are logged out. Use the <b>Apps</b> button at the top to log in, so that private profiles you are allowed to see are included. Public profiles work without logging in.</div>
     <div id="Sent" class="banner green" hidden></div>
 
-    <div class="row">
+    <section class="closed" id="Closed" hidden>
+      <div class="cover-front" id="Cover"></div>
+      <div class="closed-news">
+        <h2 id="Closed-title"></h2>
+        <p class="lead">Thank you to everyone who shared a family recipe! Our volunteers are now reading every page, and the book is on its way.</p>
+        <div class="goal" id="Reading" hidden></div>
+        <p id="Help-read" hidden><b>Would you like to help proofread?</b> <a href="https://www.wikitree.com/g2g/2125553" target="_blank" rel="noopener">See how to volunteer on G2G (new tab)</a>.</p>
+        <p><b>Would you like to be in the next one?</b> Stay tuned! Submissions open again during the next WikiTree Days.</p>
+      </div>
+    </section>
+
+    <div class="row" id="Work" hidden>
       <form class="col-lg-6" id="Form" novalidate>
         <section class="panel">
           <h2>1. You</h2>

@@ -137,6 +137,7 @@ export function flags(sub, { ancestorCounts, overCap, approved } = {}) {
   if (a.profileType === 'living') out.push('Living relative: leave out');
   else if (!PRINTABLE_TYPES.includes(a.profileType)) out.push('Not shown to have died: leave out');
   if (a.profileType === 'limited') { if (a.permission) judge('Private details, permission ticked'); else out.push('Limited privacy'); }
+  if (a.deathUnconfirmed) judge('Check that they have died: WikiTree doesn’t show it publicly');
   const c = sub.contributor;
   if (!c.loggedInAs) judge('Sent logged out');
   else if (c.loggedInAs.toLowerCase() !== c.wtId.toLowerCase()) judge(`Logged in as ${c.loggedInAs}`);

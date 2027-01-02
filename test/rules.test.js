@@ -19,6 +19,7 @@ import { FLAGS } from '../app/js/flags.js';
 import { categorize } from '../app/js/categories.js';
 import { recipeBlocks, countUnits, tidyCut } from '../app/js/blocks.js';
 import { entries, filterEntries, sortEntries, nextSort, setSort, keptSort, checksFound, finalCheck, proofCheck, NOTHING_TO_CHECK } from '../app/js/queue.js';
+import { readGroups, READ_LABELS } from '../app/js/readbar.js';
 import { thanksLines, notThanked } from '../app/js/bookview.js';
 import { PEOPLE, view, answer } from '../tools/mock-wikitree.mjs';
 import { fictional } from '../tools/fictional.mjs';
@@ -497,6 +498,14 @@ test('the progress bar counts toward the goal and never overfills', () => {
   assert.deepEqual(progress(0), { text: `0 of ${RECIPE_CAP} recipes so far: ${RECIPE_CAP} to go!`, percent: 0 });
   assert.deepEqual(progress(37, 100), { text: '37 of 100 recipes so far: 63 to go!', percent: 37 });
   assert.deepEqual(progress(104, 100), { text: 'We reached our goal of 100! 104 recipes so far.', percent: 100 });
+});
+
+test('the proofreading bar puts each recipe in one group, and the storage script has the same groups', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const script = await readFile(new URL('../apps-script/Code.gs', import.meta.url), 'utf8');
+  assert.deepEqual(readGroups([]), [0, 0, 0, 0, 0]);
+  assert.deepEqual(readGroups([0, 0, 1, 2, 3, 4, 9]), [2, 1, 1, 1, 2]);
+  assert.equal(Number(script.match(/READ_GROUPS = (\d+)/)[1]), READ_LABELS.length);
 });
 
 test('a place that only shares a country’s name gives no flag', () => {

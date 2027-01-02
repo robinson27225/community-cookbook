@@ -46,12 +46,14 @@ Nothing else is uploaded. `apps-script/Code.gs` is pasted into Google Apps Scrip
 - Only the printable details are sent. The storage script refuses other profile types and empties their details on editor saves.
 - The app can't read names in free text or faces in photos. Members tick a box, and editors check before approving.
 - The storage script trusts the profile type the page sends. It can't ask WikiTree as the member.
-- The progress bar is public: the storage script gives out only the number of recipes that are not excluded.
+- The progress bars are public: the storage script gives out only the number of recipes that are not excluded, and how many of them were proofread by nobody, one, two, three, and four or more people. No names or titles.
+- Once recipes close, the main page shows the cover and the news. The form shows only for a logged-in member, in the browser they sent a recipe from. That is for tidiness: what protects a recipe is the private key kept in that browser, which the storage script checks.
 - No email addresses are collected. Photos are redrawn in the browser, which removes location data.
 - For members sending a recipe, the storage script cannot prove who is logged in. It records "logged in as", and editors check anything unusual.
 - The editors' page opens for the WikiTree IDs in `EDITORS` in `Code.gs`, plus any in the `EDITORS` script property. WikiTree confirms the sign-in to the storage script, so the page can't claim to be someone else. A sign-in lasts six hours from the last request, in one browser tab.
 - The editor code is a backup way in, and unlocks the team test on the submit page (`#test`). Delete the `EDITOR_CODE` script property to turn it off. Everyone who can open the Drive folder can also read the submissions.
 
+- **Relatives** are looked up on WikiTree by the storage script too, logged out, each time a member sends a recipe or a change. It stores WikiTree's public details in place of the ones sent, and refuses a profile that is living or doesn't exist. Private details the member has permission to share can't be confirmed this way, so editors see a note.
 - **Proofreaders** are the WikiTree IDs in the first column of the sheet's Proofreaders tab, one on each row. The tab is read on every request. They have their own kind of sign-in, which opens none of the editors' actions. They see approved recipes only, and only what is printed. The ID on a check is the one WikiTree confirmed.
 - **Proofreading checks** are lines in the Proofreading tab. The script finds a check by its `id`, so the lines can be sorted. The recipes must stay on the sheet's first tab.
 - **The final check links:** each link opens one recipe's pages without a sign-in, and can only send an answer. The key is worked out from the recipe's id and the `CHECK_SECRET` script property, which the script makes the first time an editor opens the list. It sits after the `#`, so it is not sent to the Apps server. Deleting `CHECK_SECRET` ends every link. An excluded recipe's link stops working.
@@ -107,7 +109,7 @@ Needs Node 22 or newer. No packages to install.
 - `npm run serve`: the app at http://localhost:8765/ with invented people and in-memory storage. On the editors' page, sign in as Demo-Editor-3 (the backup code is `test-editor-code`). On the proofreading page, sign in as Demo-Proofreader-4 or Demo-Proofreader-5. `MOCK_TODAY=2027-02-01 npm run serve` shows the closed state, and `MOCK_CLOSES=2026-12-30 MOCK_TODAY=2027-01-02 npm run serve` shows the week when only changes are open.
 - `npm test`
 - `npm run sample`: prints books of 50, 100, and 300 invented recipes to `samples/` and checks page count, page size, overflow, and fonts. Needs Chrome and an internet connection (for the Roboto font).
-- `node tools/check-final.mjs`, `node tools/check-proofread.mjs`, and `node tools/check-preview.mjs`: go through the final check, the proofreading, and the team preview in Chrome.
+- `node tools/check-final.mjs`, `node tools/check-proofread.mjs`, `node tools/check-preview.mjs`, `node tools/check-submit.mjs`, and `node tools/check-closed.mjs`: go through the final check, the proofreading, the team preview, sending a recipe, and the main page after recipes close, in Chrome.
 - `node tools/check-editor-print.mjs`: prints the proof, interior, and cover from the editors' page.
 
 ## Testing on the live site

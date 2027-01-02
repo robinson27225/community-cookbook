@@ -1,5 +1,5 @@
 // The member's submit page.
-import { VERSION, EDITION, HELP_URL } from './config.js';
+import { VERSION, EDITION, HELP_URL, PROOFREAD_ENDS } from './config.js';
 import { WikiTree, AncestorReader } from './wikitree.js';
 import { checkLogin, showLogin } from './login.js';
 import { Backend } from './api.js';
@@ -9,6 +9,9 @@ import { blankSubmission, problems, photosToSend, CONSENTS, CREDIT_STYLES, TERMS
 import { recipeFields, makePreview, debounce } from './recipeform.js';
 import { loadDraft, saveDraft, clearDraft, asideKey, remember, recall } from './draft.js';
 import { el, profileUrl } from './layout.js';
+import { renderCover } from './cover.js';
+import { DEFAULT_SETTINGS } from './bookview.js';
+import { drawReadBar } from './readbar.js';
 import { countryList, countryName, countryFromPlace, currentFlag } from './countries.js';
 
 const $ = (id) => document.getElementById(id);
@@ -22,7 +25,7 @@ let sub = blankSubmission(EDITION);
 let ancestorId = '';
 let choices = { permission: false, include: {} };
 let info = null; // the looked-up profile; never saved anywhere
-let status = { open: false, changesOpen: false, message: '', changesMessage: '', changesUntil: '' };
+let status = { known: false, closed: false, open: false, changesOpen: false, message: '', changesMessage: '', changesUntil: '' };
 let fitProblems = [];
 let lookUpTurn = 0;
 let suggested = '';
@@ -34,8 +37,51 @@ let revising = null; // the entry of `sent` being changed, or null for a new rec
 let version; // the version of that recipe this page loaded
 let ticket = null; // { token, wtId }: this browser's key to a new recipe, kept before sending in case the answer is lost
 let sending = false;
+let loginProblem = ''; // said on the closed page too
 
 const preview = makePreview($('Preview'), $('Fit'));
+
+/** Members' own recipes, once new ones have closed: only for someone logged in, in the browser they sent it from. */
+const mayChange = () => status.changesOpen && Boolean(user) && sent.length > 0;
+const testing = () => location.hash === '#test'; // the team's test works while closed
+
+/** Show the form while recipes are open. After that, show the cover and the news, and the form only for a change. */
+function arrange() {
+  const closed = status.closed && !testing();
+  const form = status.known && (!closed || (mayChange() && Boolean(revising)));
+  $('Work').hidden = !form;
+  $('Lead').hidden = !form || closed;
+  $('Closed').hidden = !closed || form;
+  $('Sent').hidden = !sent.length || !status.known || (closed && !mayChange());
+  $('Login').hidden = closed && !status.changesOpen;
+  $('Login-prompt').hidden = closed || $('Login-prompt').dataset.off === 'yes';
+  if (!closed) return;
+  $('Progress').hidden = true;
+  // What a member who sent a recipe can still do, and how.
+  const say = !status.changesOpen || mayChange() ? '' // the green box with their recipe says it
+    : !user ? `${loginProblem}Did you send a recipe? You can change it until ${status.changesUntil}. Log in with the Apps button at the top, in the browser you sent it from.`
+      : `You are logged in as ${user.name}, but no recipe was sent from this browser. If you sent one, open this page in the browser you used then. You can change it until ${status.changesUntil}. For help, write to events@wikitree.com.`;
+  $('Status').hidden = !say;
+  $('Status').className = 'banner gold';
+  $('Status').textContent = say;
+}
+
+/** The front of the printed cover, as on the Book tab without a picture. */
+function drawClosed() {
+  const size = { width: 12.25, height: 9.25, spine: 0, spineText: false };
+  const cover = renderCover(DEFAULT_SETTINGS, size);
+  const front = cover.querySelector('.front');
+  front.querySelector('h1').replaceWith(el('div', 'cover-title', DEFAULT_SETTINGS.title)); // the page has its own headings
+  cover.style.width = '6.125in';
+  cover.replaceChildren(front);
+  cover.setAttribute('aria-hidden', 'true');
+  $('Cover').setAttribute('role', 'img');
+  $('Cover').setAttribute('aria-label', `The front cover: ${DEFAULT_SETTINGS.title}. ${DEFAULT_SETTINGS.subtitle}`);
+  $('Cover').replaceChildren(cover);
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  $('Help-read').hidden = today > PROOFREAD_ENDS;
+  $('Closed-title').textContent = `Submissions for the ${EDITION} edition are closed`;
+}
 
 /** What is kept in this browser: never the relative's details, which are looked up again. */
 const draft = () => ({ sub: { ...sub, ancestor: { relationship: sub.ancestor.relationship, country: sub.ancestor.country } }, ancestorId, choices, countryChosen, revising: revising?.id ?? '', version, ticket });
@@ -317,6 +363,7 @@ async function send(event) {
     await saveDraft(draft());
     const answer = await backend.call('submit', {
       submission: { ...sub, photos: photosToSend(sub.photos) },
+      profileId: ancestorId, // for the storage script to check with WikiTree. Kept only if it will be printed
       id: revising?.id,
       token: revising ? revising.token : ticket.token,
       version: revising ? version : undefined,
@@ -344,8 +391,8 @@ async function send(event) {
 }
 
 function showSent(lead = '') {
+  arrange();
   const box = $('Sent');
-  box.hidden = !sent.length;
   if (!sent.length) return;
   box.textContent = '';
   if (lead) box.append(el('div', 'fw-bold', lead));
@@ -367,7 +414,8 @@ function showSent(lead = '') {
 async function loadSent(entry) {
   if (sending) return;
   const typed = sub.recipe.title || sub.recipe.story || sub.recipe.ingredients.length || sub.recipe.directions.length || sub.photos.length;
-  if (typed && !confirm(`Replace what is on the form now with “${entry.title}”?`)) return;
+  const question = $('Work').hidden ? `This browser also has a recipe that was never sent${sub.recipe.title ? `, “${sub.recipe.title}”` : ''}. Replace it with “${entry.title}”?` : `Replace what is on the form now with “${entry.title}”?`;
+  if (typed && !confirm(question)) return;
   $('Sent').textContent = 'Loading your recipe…';
   try {
     const answer = await backend.call('mine', { id: entry.id, token: entry.token });
@@ -384,6 +432,7 @@ async function loadSent(entry) {
     $('Send-result').className = 'mt-2';
     $('Send-result').textContent = '';
     fillAll();
+    arrange();
     const loseDetails = !user && sub.ancestor.permission;
     $('Sent').textContent = `“${entry.title}” is loaded below. Make your changes, then choose “Send my changes”.${loseDetails ? ' Log in with the Apps button first: you included private details, and they drop out if you send while logged out.' : ''}`;
     if (ancestorId) await lookUp();
@@ -453,12 +502,16 @@ async function readStatus() {
       : answer.early
         ? `Recipes open on ${niceDate(answer.opens)}. You can prepare yours now: it is kept in this browser.`
         : `Recipes for the ${EDITION} edition closed at midnight ET at the end of ${niceDate(answer.closes)}.${later && changesOpen ? ` If you sent one, you can change it until ${changesUntil}, in the browser you sent it from.` : ''}`;
-    status = { open, changesOpen, message: open ? '' : text, changesMessage: answer.early ? text : `Changes closed at ${changesUntil}.`, changesUntil };
+    status = { known: true, closed: !open && !answer.early, open, changesOpen, message: open ? '' : text, changesMessage: answer.early ? text : `Changes closed at ${changesUntil}.`, changesUntil };
     showProgress(answer.received);
+    drawReadBar($('Reading'), answer.reads);
+    banner.hidden = false;
     banner.className = `banner ${open ? 'green' : 'gold'}`;
     banner.textContent = text;
+    arrange();
   } catch (error) {
-    status = { open: false, changesOpen: false, message: error.message, changesMessage: error.message, changesUntil: '' };
+    status = { ...status, open: false, changesOpen: false, message: error.message, changesMessage: error.message, changesUntil: '' };
+    banner.hidden = false;
     banner.className = 'banner red';
     banner.textContent = error.message;
   }
@@ -482,12 +535,14 @@ async function start() {
   $('Country').append(new Option('No flag', ''), ...countryList().map(({ code, name }) => new Option(name, code)));
   $('Test-code-box').hidden = location.hash !== '#test';
 
+  drawClosed();
   const login = await checkLogin(wt);
   user = login.user;
   showLogin($('Login'), user, wt, () => saveDraft(draft()));
-  $('Login-prompt').hidden = Boolean(user);
+  $('Login-prompt').dataset.off = user ? 'yes' : '';
   if (login.problem) {
-    $('Login-prompt').prepend(el('b', '', login.problem === 'expired' ? 'Your Apps login has expired. ' : 'The login did not work. Please try again. '));
+    loginProblem = login.problem === 'expired' ? 'Your Apps login has expired. ' : 'The login did not work. Please try again. ';
+    $('Login-prompt').prepend(el('b', '', loginProblem));
   }
 
   let saved = await loadDraft();
@@ -502,7 +557,7 @@ async function start() {
     await clearDraft();
     const { recipe, photos } = earlierForm.sub;
     const started = earlierForm.ancestorId || photos?.length || recipe.title || recipe.story || recipe.ingredients.length || recipe.directions.length;
-    $('Login-prompt').hidden = !started;
+    $('Login-prompt').dataset.off = started ? '' : 'yes';
     $('Login-prompt').textContent = `The form ${earlier} left here is kept in this browser, and comes back when they log in.`;
   }
   if (saved?.sub) useDraft(saved);

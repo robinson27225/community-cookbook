@@ -4,7 +4,11 @@ import assert from 'node:assert/strict';
 import { loadBackend } from '../tools/gas-stubs.mjs';
 import { fictional } from '../tools/fictional.mjs';
 import { createServer } from '../tools/serve.mjs';
+import { readFileSync } from 'node:fs';
+import { PEOPLE } from '../tools/mock-wikitree.mjs';
 import { finalCheck } from '../app/js/queue.js';
+import { flags } from '../app/js/recipe.js';
+import { classify, factsOf } from '../app/js/privacy.js';
 
 const CODE = 'test-editor-code';
 const JPEG = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 200, 0xff, 0xd9]).toString('base64')}`;
@@ -17,7 +21,7 @@ const send = (backend, submission, more = {}) => backend.post({ action: 'submit'
 
 test('open and closed follow the dates, and the team code can test while closed', () => {
   const early = loadBackend({ today: '2026-12-01' });
-  assert.deepEqual(early.get(), { ok: true, open: false, changesOpen: false, early: true, opens: '2026-12-07', closes: '2027-01-10', changesClose: '2027-01-10', version: '0.8.6', received: 0 });
+  assert.deepEqual(early.get(), { ok: true, open: false, changesOpen: false, early: true, opens: '2026-12-07', closes: '2027-01-10', changesClose: '2027-01-10', version: '0.8.8', received: 0, reads: [0, 0, 0, 0, 0] });
   assert.equal(send(early, recipe()).code, 'closed');
   assert.equal(send(early, recipe(), { code: 'wrong' }).code, 'closed');
   assert.ok(send(early, recipe(), { code: CODE }).ok);
@@ -97,7 +101,27 @@ test('the public count leaves out excluded recipes and gives away nothing else',
   assert.equal(backend.get().received, 1);
   save('needs changes');
   assert.equal(backend.post({ action: 'status' }).received, 2);
-  assert.deepEqual(Object.keys(backend.get()).sort(), ['changesClose', 'changesOpen', 'closes', 'early', 'ok', 'open', 'opens', 'received', 'version']);
+  assert.deepEqual(Object.keys(backend.get()).sort(), ['changesClose', 'changesOpen', 'closes', 'early', 'ok', 'open', 'opens', 'reads', 'received', 'version']);
+});
+
+test('the public count of readings counts people, once each, and leaves out excluded recipes', () => {
+  const backend = loadBackend({ editors: 'Demo-Editor-3', proofreaders: ['Demo-Proofreader-4', 'Demo-Proofreader-5'] });
+  const [a, b, c] = [0, 1, 2].map((n) => send(backend, recipe(n)));
+  for (const r of [a, b]) assert.ok(backend.post({ action: 'save', code: CODE, id: r.id, version: 1, status: 'approved', notes: '' }).ok);
+  const read = (who, id, n) => {
+    const { session } = backend.post({ action: 'login', role: 'proofreader', authcode: `code-${who}~${n}` });
+    const got = backend.post({ action: 'proofSend', session, id, version: 1, proofId: `00000000-0000-4000-8000-00000000000${n}`, good: true, text: '' });
+    assert.ok(got.ok, got.error);
+  };
+  assert.deepEqual(backend.get().reads, [3, 0, 0, 0, 0]);
+  read('Demo-Proofreader-4', a.id, 1);
+  read('Demo-Proofreader-4', a.id, 2);
+  assert.deepEqual(backend.get().reads, [2, 1, 0, 0, 0], 'the same person again is still one');
+  read('Demo-Proofreader-5', a.id, 3);
+  read('Demo-Editor-3', b.id, 4);
+  assert.deepEqual(backend.get().reads, [1, 1, 1, 0, 0]);
+  assert.ok(backend.post({ action: 'save', code: CODE, id: c.id, version: 1, status: 'excluded', notes: '' }).ok);
+  assert.deepEqual(backend.get().reads, [0, 1, 1, 0, 0]);
 });
 
 test('the chosen flag is stored for a relative who can be in the book, and cleaned or dropped otherwise', () => {
@@ -412,7 +436,7 @@ test('the final check: a private link shows the pages and takes an answer, witho
   const row = () => backend.post({ action: 'list', code: CODE }).rows.find((r) => r.id === sent.id);
   const before = row();
   assert.equal(backend.post({ action: 'answerCheck', ...link, version: 1, good: false, text: '  ' }).code, 'invalid');
-  assert.equal(backend.post({ action: 'answerCheck', ...link, version: 1, good: false, text: 'x'.repeat(2001) }).code, 'too-long');
+  assert.equal(backend.post({ action: 'answerCheck', ...link, version: 1, good: false, text: 'x'.repeat(4501) }).code, 'too-long');
   assert.equal(backend.post({ action: 'answerCheck', ...link, version: 9, good: true }).code, 'invalid');
   assert.ok(backend.post({ action: 'answerCheck', ...link, version: 1, good: false, text: '=2 cups, not 3' }).ok);
   assert.ok(backend.post({ action: 'answerCheck', ...link, version: 1, good: true }).ok);
@@ -663,4 +687,84 @@ test('the editors’ list makes the two tabs once, after the recipes', () => {
   for (let i = 0; i < 2; i += 1) assert.equal(backend.post({ action: 'list', code: CODE }).rows.length, 1);
   assert.deepEqual(backend.tab('Proofreaders').map((r) => [...r]), [['WikiTree ID', 'Notes (only for you)']]);
   assert.equal(backend.tab('Proofreading').length, 1);
+});
+
+test('everything the final check page lets a member type fits in one answer', () => {
+  const page = readFileSync(new URL('../app/check.html', import.meta.url), 'utf8');
+  const script = readFileSync(new URL('../app/js/check.js', import.meta.url), 'utf8');
+  const line = Number(script.match(/makeChecklist\(.*max: (\d+)/)[1]);
+  const box = Number(page.match(/id="Fix-text"[^>]*maxlength="(\d+)"/)[1]);
+  const topics = [...page.matchAll(/data-topic="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(topics.length >= 7);
+  const text = [...topics.map((t) => `${t}: ${'x'.repeat(line)}`), 'y'.repeat(box)].join('\n');
+  const backend = loadBackend();
+  const sent = send(backend, recipe());
+  const [row] = backend.post({ action: 'list', code: CODE }).rows;
+  const answered = backend.post({ action: 'answerCheck', id: sent.id, key: row.checkKey, version: row.version, good: false, text });
+  assert.ok(answered.ok, answered.error);
+  assert.equal(answered.answer.text, text);
+});
+
+const person = (change = {}) => ({ Id: 7, Name: 'Real-7', FirstName: 'Ann', LastNameAtBirth: 'Real', LastNameCurrent: 'Married', IsLiving: 0, Privacy: 60, DataStatus: { BirthDate: 'guess' }, BirthDate: '1880-00-00', BirthLocation: 'Ohio', DeathDate: '1950-02-03', DeathLocation: 'Maine', ...change });
+const claim = (change = {}) => recipe(0, { ancestor: { profileType: 'public', relationship: 'aunt', permission: false, wtId: 'Real-7', name: 'Forged Name', surname: 'Name', born: '1 May 1990', birthPlace: 'Secret', died: '', deathPlace: 'Secret', country: 'us', ...change } });
+
+test('WikiTree, not the page, says who the relative is', () => {
+  const stored = (profile, sub, more) => {
+    const backend = loadBackend();
+    if (profile) backend.state.profiles['Real-7'] = profile;
+    const answer = send(backend, sub, more);
+    const row = answer.ok ? backend.post({ action: 'list', code: CODE }).rows[0] : null;
+    assert.equal(backend.get().received, answer.ok ? 1 : 0);
+    return { code: answer.code, a: row?.submission.ancestor, row, backend };
+  };
+  const real = stored(person(), claim());
+  assert.deepEqual([real.a.name, real.a.surname, real.a.born, real.a.birthPlace, real.a.died, real.a.deathPlace, real.a.relationship], ['Ann (Real) Married', '', 'about 1880', 'Ohio', '3 February 1950', 'Maine', 'aunt']);
+  const asked = real.backend.state.asked.at(-1);
+  assert.deepEqual([asked.action, asked.key, asked.appId], ['getProfile', 'Real-7', 'wikitreecookbook']);
+
+  assert.equal(stored(null, claim()).code, 'profile', 'no such profile');
+  assert.equal(stored(person({ IsLiving: 1 }), claim()).code, 'living');
+  assert.equal(stored(person({ IsLiving: 1 }), claim({ profileType: 'limited', permission: true })).code, 'living');
+  assert.equal(stored(person({ Privacy: 30 }), claim()).code, 'profile', 'not public');
+  assert.equal(stored(person(), claim({ profileType: 'limited', permission: true })).a.name, 'Ann (Real) Married', 'nothing private about an open profile');
+
+  // A private profile: only the ID and a decade are public.
+  const closed = { Id: 7, Name: 'Real-7', IsLiving: 0, DeathDateDecade: '1950s', Privacy: 20 };
+  const without = stored(closed, claim({ profileType: 'limited', wtId: '' }), { profileId: 'Real-7' });
+  assert.deepEqual([without.a.wtId, without.a.name, without.a.surname, without.a.born, without.a.birthPlace], ['', '', '', '', ''], 'no permission, no details');
+  assert.ok(!JSON.stringify(without.row).includes('Real-7'), 'an ID that is only for checking is not kept');
+  assert.equal(stored(closed, claim({ profileType: 'limited', wtId: '' })).code, 'profile', 'nothing to check');
+  const ticked = stored(closed, claim({ profileType: 'limited', permission: true }));
+  assert.deepEqual([ticked.a.wtId, ticked.a.name, ticked.a.deathUnconfirmed], ['Real-7', 'Forged Name', undefined]);
+
+  // Nothing public says they have died: kept for the editors to check, and an editor's save doesn't lose the note.
+  const silent = stored({ Id: 7, Name: 'Real-7', Privacy: 20 }, claim({ profileType: 'limited', permission: true }));
+  const died = (row) => flags(row.submission).some((f) => f.startsWith('Check that they have died'));
+  assert.ok(died(silent.row));
+  const saved = silent.backend.post({ action: 'save', code: CODE, id: silent.row.id, version: 1, status: 'new', notes: '', submission: silent.row.submission });
+  assert.ok(died(saved), saved.error);
+});
+
+test('nothing is stored while WikiTree is not answering, and a stranger can’t make the script ask it', () => {
+  const backend = loadBackend();
+  const first = send(backend, recipe());
+  const count = backend.state.asked.length;
+  assert.equal(send(backend, recipe(), { id: first.id, token: 'guess' }).code, 'not-yours');
+  assert.equal(backend.state.asked.length, count);
+  backend.state.wikiTreeDown = true;
+  assert.equal(send(backend, recipe(), { id: first.id, token: first.token }).code, 'profile');
+  assert.equal(backend.post({ action: 'list', code: CODE }).rows[0].version, 1);
+});
+
+test('the script reads a profile the same way the page does', () => {
+  const backend = loadBackend();
+  const samples = [...PEOPLE, person(), person({ Prefix: 'Dr', MiddleName: 'B', Suffix: 'Jr', LastNameCurrent: 'Real' }), person({ LastNameAtBirth: 'Unknown', DataStatus: { DeathDate: 'before' } }),
+    person({ FirstName: '', RealName: 'Annie', BirthDate: '0000-00-00', BirthDateDecade: '1870s', DeathDate: '1950-02-00' }), { Id: 1, Name: 'X-1' }, { Id: 1, Name: 'X-1', FirstName: 'A', BirthDateDecade: '1890s' }, { Id: 1, Name: 'X-1', FirstName: 'A', BirthDate: '1990-00-00' },
+    { Id: 1, FirstName: 'A', IsLiving: '1' }, { Id: 1, FirstName: 'A', BirthDate: '1700-01-01' }, { Id: 1, FirstName: 'A', BirthDateDecade: 'unknown', DeathDate: '1999-12-31' }];
+  for (const p of samples) {
+    const label = JSON.stringify(p);
+    assert.deepEqual(backend.run('profileFacts_', p), factsOf(p), label);
+    const type = classify(p, p).type;
+    assert.equal(backend.run('profileLife_', p), type === 'living' ? 'living' : type === 'hidden' ? '' : 'died', label);
+  }
 });
